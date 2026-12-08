@@ -12,7 +12,7 @@
 - 상대 체력에 따라 달라지는 효과(크라켄, 몰락한 왕의 검, 최후의 일격, 체력차 극복)는 판정 순간의 실제 현재 체력을 본다.
 - 판금 장화/죽음의 무도는 services/target_state.py. 죽음의 무도 저장 피해가 행동 사이에 흘러 들어오다 목표에
   닿으면 그 정확한 시각을 처치 시간으로 본다.
-- 징수의 총: 루시안의 피해가 들어간 직후 현재 체력이 최대 체력의 5% 이하면 처형.
+- 징수의 총: 루시안의 피해가 들어간 직후 현재 체력이 최대 체력의 5% 미만이면 처형 (LoL 위키 V26.23 표기).
 - max_time(기본 30초) 안에 목표에 닿지 못하면 reached=False.
 - 치명타는 기댓값으로 계산하므로 처치 시간도 평균적인 경우의 근사치다.
 """
@@ -162,7 +162,7 @@ class _KillSimulator(_ComboSimulator):
             )
         threshold = self.items.execute_threshold
         if threshold is not None:
-            executed = self.target.execute_if_at_or_below(threshold)
+            executed = self.target.execute_if_below(threshold)
             if executed:
                 self.kill_events.append(KillEvent(t, EXECUTE_ACTION, executed, self.target.current_health))
         if self.target.current_health <= self.stop_health:

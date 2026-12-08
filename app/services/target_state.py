@@ -13,7 +13,7 @@
 
 판정 기준 (프로젝트 규칙)
 - 체력 비율(health_ratio), 25% 판정, 처형 판정은 아직 안 들어간 죽음의 무도 저장 피해를 빼고 실제 현재 체력만 본다.
-- 처형(징수의 총)은 루시안이 피해를 준 직후에만 판정한다 (execute_if_at_or_below). 저장 피해가 흘러 들어오며
+- 처형(징수의 총)은 루시안이 피해를 준 직후에만 판정한다 (execute_if_below). 저장 피해가 흘러 들어오며
   5% 아래로 내려가는 경우는 처형하지 않는다 (위키: "피해를 입혀 5% 미만으로 남기면 처형").
 - 죽음의 무도의 반항(처치 시 저장 피해 제거·회복), 스테락 보호막, 수호 천사 부활 같은 생존 효과는 무시한다.
 """
@@ -119,9 +119,9 @@ class TargetState:
         self.current_health -= immediate
         return DamageResult(immediate=immediate, deferred=deferred, reduced=reduced)
 
-    def execute_if_at_or_below(self, threshold_ratio: float) -> float:
-        """현재 체력이 최대 체력의 threshold_ratio 이하(살아 있을 때)면 처형하고 처형 피해를 돌려준다."""
-        if 0 < self.current_health <= threshold_ratio * self.max_health:
+    def execute_if_below(self, threshold_ratio: float) -> float:
+        """현재 체력이 최대 체력의 threshold_ratio 미만(살아 있을 때)이면 처형하고 처형 피해를 돌려준다."""
+        if 0 < self.current_health < threshold_ratio * self.max_health:
             executed = self.current_health
             self.current_health = 0.0
             self._bleeds.clear()

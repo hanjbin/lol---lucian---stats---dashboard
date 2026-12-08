@@ -383,3 +383,9 @@ def test_ruined_king_reads_current_health_on_each_shot():
 def test_execute_threshold_is_exposed_for_the_simulator():
     assert ItemCombat(_build("6676"), LEVEL, _stats(), 1.0, 2000.0).execute_threshold == 0.05
     assert ItemCombat(_build("3031"), LEVEL, _stats(), 1.0, 2000.0).execute_threshold is None
+
+
+def test_legacy_execute_is_strictly_below_5_percent():
+    combat = ItemCombat(_build("6676"), LEVEL, _stats(), 1.0, 1000.0)
+    assert combat.execute_damage(950) == 0  # 정확히 5% 남음 -> 처형 안 함 (위키 "5% 미만")
+    assert combat.execute_damage(951) == pytest.approx(49)

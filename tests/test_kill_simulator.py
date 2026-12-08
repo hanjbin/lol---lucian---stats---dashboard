@@ -156,11 +156,11 @@ def test_ruined_king_shrinks_as_the_target_loses_health(kit):
     assert len(first_volley) == 2 and first_volley[1] < first_volley[0]
 
 
-def test_collector_executes_at_or_below_5_percent(kit):
+def test_collector_executes_below_5_percent(kit):
     plain = simulate_kill(kit, LEVEL, _stats(), _target())
     collector = simulate_kill(kit, LEVEL, _stats(), _target(), item_build=_build("6676"))
     (execute,) = _events(collector, EXECUTE_ACTION)
-    assert 0 < execute.damage <= 0.05 * 2500
+    assert 0 < execute.damage < 0.05 * 2500
     assert execute.health_after == 0
     assert collector.time <= plain.time
 

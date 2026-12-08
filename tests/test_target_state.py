@@ -83,12 +83,12 @@ def test_overlapping_bleeds_add_their_rates():
     assert target.current_health == pytest.approx(1000 - 140 - 10 - 20)
 
 
-def test_execute_uses_current_health_and_inclusive_threshold():
+def test_execute_uses_current_health_and_strict_threshold():
     target = TargetState(max_health=1000)
-    target.take_damage(940)
-    assert target.execute_if_at_or_below(0.05) == 0  # 6%
-    target.take_damage(10)
-    assert target.execute_if_at_or_below(0.05) == pytest.approx(50)  # 정확히 5% -> 처형 (CLAUDE.md "5% 이하")
+    target.take_damage(950)
+    assert target.execute_if_below(0.05) == 0  # 정확히 5% -> 처형 안 함 (위키 "5% 미만")
+    target.take_damage(1)
+    assert target.execute_if_below(0.05) == pytest.approx(49)
     assert target.is_dead
 
 
@@ -96,7 +96,7 @@ def test_execute_ignores_pending_damage():
     target = TargetState(max_health=1000, defense=DEATHS_DANCE)
     target.take_damage(1300)  # 즉시 910, 저장 390
     assert target.current_health == pytest.approx(90)  # 9%: 저장 피해를 빼면 처형 대상이 아님
-    assert target.execute_if_at_or_below(0.05) == 0
+    assert target.execute_if_below(0.05) == 0
 
 
 def test_time_cannot_go_backwards():
