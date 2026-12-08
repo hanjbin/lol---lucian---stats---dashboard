@@ -31,6 +31,7 @@ class CombinedStats:
     bonus_attack_speed: float = 0.0  # 아이템/룬으로 얻은 추가 공격속도 비율
     armor_pen_percent: float = 0.0  # 방어구 관통 % (도미닉 경의 인사 35%, 필멸자의 운명 30%)
     lethality: float = 0.0  # 물리 관통력 (징수의 총 10)
+    max_health: float = 0.0  # 루시안 최대 체력 = 레벨 기준 체력 + 아이템 체력 (선체파괴자 피해 계산용)
 
     def effective_armor(self, armor: float) -> float:
         """방어구 관통/물리 관통력을 적용한 대상의 실질 방어력."""
@@ -74,6 +75,7 @@ def combine_stats(
         bonus_attack_speed=percent_as,
         armor_pen_percent=item_build.armor_pen_percent(),
         lethality=items.get("Lethality", 0.0),
+        max_health=champion_stats.hp + items.get("FlatHPPoolMod", 0.0),
     )
 
 

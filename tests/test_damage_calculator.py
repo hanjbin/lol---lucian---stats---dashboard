@@ -115,3 +115,10 @@ def test_expected_crit_factor_is_weighted_average_of_normal_and_crit():
     assert expected_auto_attack_damage(combined, opponent, 18) == pytest.approx(
         expected * 100 / (100 + armor)
     )
+
+
+def test_combined_max_health_includes_item_health():
+    stats_at_18 = Champion.load().stats_at_level(18)
+    build = ItemBuild()
+    build.add(Item.load_all()["3181"])  # 선체파괴자 체력 500
+    assert combine_stats(stats_at_18, build).max_health == pytest.approx(stats_at_18.hp + 500)

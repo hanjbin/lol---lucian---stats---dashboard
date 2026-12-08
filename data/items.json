@@ -179,7 +179,7 @@
         "attacks_required": 5,
         "stack_duration_seconds": 10,
         "base_ad_ratio": 0.84,
-        "target_max_health_ratio": 0.035
+        "max_health_ratio": 0.035
       },
       "gold": 3000
     },

@@ -27,7 +27,7 @@ def armor_factor(opponent):
     return 100 / (100 + opponent.armor_at_level(LEVEL))
 
 
-def _stats(ability_haste=0.0):
+def _stats(ability_haste=0.0, max_health=2000.0):
     # 기본 공격력 100 (추가 공격력 0), 공속 1.0 -> 평타 t=0,1,2,3,4
     return CombinedStats(
         attack_damage=100.0,
@@ -36,6 +36,7 @@ def _stats(ability_haste=0.0):
         crit_chance=0.0,
         life_steal_percent=0.0,
         ability_haste=ability_haste,
+        max_health=max_health,
     )
 
 
@@ -99,9 +100,22 @@ def test_spellblade_once_in_burst_combo(kit, opponent):
 def test_hullbreaker_procs_on_fifth_shot(kit, opponent, armor_factor):
     result = dps_combo(kit, LEVEL, _stats(), opponent, LEVEL, item_build=_build("3181"))
 
-    # 5번째 탄환 = t2 평타의 첫 발. 기본 공격력 84% + 대상 최대 체력 3.5%
-    raw = 0.84 * 100 + 0.035 * opponent.health_at_level(LEVEL)
+    # 5번째 탄환 = t2 평타의 첫 발. 기본 공격력 84% + 루시안 자신의 최대 체력(2000) 3.5%
+    raw = 0.84 * 100 + 0.035 * 2000
     assert _procs(result, "선체파괴자") == [(2.0, pytest.approx(raw * armor_factor))]
+
+
+def test_hullbreaker_ignores_target_health(kit, opponent):
+    low = dps_combo(kit, LEVEL, _stats(), opponent, LEVEL, item_build=_build("3181"), target_bonus_health=0)
+    high = dps_combo(kit, LEVEL, _stats(), opponent, LEVEL, item_build=_build("3181"), target_bonus_health=3000)
+    assert _procs(low, "선체파괴자") == _procs(high, "선체파괴자")
+
+
+def test_hullbreaker_scales_with_lucian_max_health(kit, opponent, armor_factor):
+    small = dps_combo(kit, LEVEL, _stats(max_health=1000), opponent, LEVEL, item_build=_build("3181"))
+    big = dps_combo(kit, LEVEL, _stats(max_health=3000), opponent, LEVEL, item_build=_build("3181"))
+    diff = _procs(big, "선체파괴자")[0][1] - _procs(small, "선체파괴자")[0][1]
+    assert diff == pytest.approx(0.035 * 2000 * armor_factor)
 
 
 def test_item_procs_are_amplified_by_press_the_attack_after_it_procs(kit, opponent, armor_factor):

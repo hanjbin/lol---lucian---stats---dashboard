@@ -8,8 +8,8 @@
   대상의 잃은 체력에 비례해 0~75% 증가 (잃은 체력 비율에 선형 비례한다고 가정, UI의 "상대 현재 체력" 사용).
 - 삼위일체 (주문검): 스킬 사용 후 10초 안의 다음 기본 공격에 기본 공격력의 200% 추가 물리 피해.
   재사용 대기시간 1.5초 (강화 공격 후 시작). 대기시간 중 사용한 스킬은 주문검을 충전하지 않는다고 가정.
-- 선체파괴자 (선장): 기본 공격 적중 시 스택(10초 유지). 5번째 공격마다 기본 공격력 84% + 대상 최대 체력 3.5%
-  추가 물리 피해.
+- 선체파괴자 (선장): 기본 공격 적중 시 스택(10초 유지). 5번째 공격마다 기본 공격력 84% + 루시안 자신의 최대 체력 3.5%
+  추가 물리 피해 (원거리 = 근접 120%/5%의 70%. LoL 위키 Module:ItemData/data, V26.23 편집본 기준).
 - 정수 약탈자 (주문검): 스킬 사용 후 다음 기본 공격에 기본 공격력의 125% + (치명타 확률 × 50%) 추가 물리 피해.
   "치명타 확률에 비례해 최대 50%"를 치명타 확률에 선형 비례한다고 가정. 삼위일체와 같은 주문검 계열이라 1개만 장착.
 - 도미닉 경의 인사: 방어구 관통 35%(스탯, damage_calculator에서 반영) + 거인 학살자: 대상의 추가 체력
@@ -198,7 +198,7 @@ class ItemCombat:
             if self._skipper_stacks == p["attacks_required"] - 1:
                 damage = (
                     p["base_ad_ratio"] * self._base_attack_damage
-                    + p["target_max_health_ratio"] * self.target_max_health
+                    + p["max_health_ratio"] * self.stats.max_health
                 )
                 procs.append(ItemProc(p["name"], damage))
                 self._skipper_stacks = 0
