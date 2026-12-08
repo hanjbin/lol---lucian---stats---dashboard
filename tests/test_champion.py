@@ -30,3 +30,12 @@ def test_invalid_level_raises():
         assert False, "레벨 19는 예외를 발생시켜야 함"
     except ValueError:
         pass
+
+
+def test_lucian_stats_match_patch_16_23_1():
+    # Data Dragon 16.23.1 (레벨당 공격력만 DD 오류로 LoL 위키 Module:ChampionData/data 값)
+    b = Champion.load("Lucian").base_stats
+    assert (b.hp, b.hp_per_level, b.armor, b.armor_per_level) == (641, 100, 28, 4.2)
+    assert (b.magic_resist, b.magic_resist_per_level) == (33, 1.1)
+    assert (b.attack_damage, b.attack_damage_per_level) == (60, 2.9)
+    assert (b.attack_speed, b.attack_speed_per_level, b.move_speed) == (0.638, 2.5, 335)

@@ -1,8 +1,8 @@
 {
-  "_comment": "Data Dragon champion/{id}.json 형식을 참고한 예시 데이터. 실제 수치는 패치마다 바뀌므로 사용 전 최신 Data Dragon과 대조 필요.",
+  "_comment": "Data Dragon champion/{id}.json 형식. 수치는 Data Dragon 16.23.1 Lucian.json 기준. 단 attackdamageperlevel은 Data Dragon 16.23.1이 0으로 주는 오류가 있어 LoL 위키 Module:ChampionData/data(2026-11-28 편집본, 루시안 최종 변경 V26.20)의 dam_lvl 2.9를 사용. 나머지 값은 위키와 Data Dragon이 일치.",
   "type": "champion",
   "format": "standAloneComplex",
-  "version": "example-14.19.1",
+  "version": "16.23.1",
   "data": {
     "Lucian": {
       "id": "Lucian",
@@ -11,17 +11,17 @@
       "title": "정의의 사도",
       "stats": {
         "hp": 641.0,
-        "hpperlevel": 109.0,
+        "hpperlevel": 100.0,
         "mp": 320.0,
-        "mpperlevel": 40.0,
-        "armor": 24.0,
-        "armorperlevel": 4.7,
-        "spellblock": 30.0,
-        "spellblockperlevel": 1.3,
+        "mpperlevel": 43.0,
+        "armor": 28.0,
+        "armorperlevel": 4.2,
+        "spellblock": 33.0,
+        "spellblockperlevel": 1.1,
         "attackdamage": 60.0,
-        "attackdamageperlevel": 3.0,
+        "attackdamageperlevel": 2.9,
         "attackspeed": 0.638,
-        "attackspeedperlevel": 3.7,
+        "attackspeedperlevel": 2.5,
         "movespeed": 335.0,
         "attackrange": 500.0
       }

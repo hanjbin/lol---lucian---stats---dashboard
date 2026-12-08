@@ -73,7 +73,7 @@ def test_expected_auto_attack_damage_uses_opponent_armor():
 
     damage = expected_auto_attack_damage(combined, opponent, 18)
     armor = opponent.armor_at_level(18)
-    assert damage == combined.attack_damage * 100 / (100 + armor)
+    assert damage == pytest.approx(combined.attack_damage * 100 / (100 + armor))
 
 
 def test_auto_attack_dps_scales_with_attack_speed():
