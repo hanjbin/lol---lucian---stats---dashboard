@@ -71,7 +71,7 @@ def test_real_16_23_1_data_changes_nothing_and_reports_passive_sources(descripti
     assert report.changes == []
     assert merged["data"] == local["data"]
     assert set(report.passive_from_api) == {"3036", "6676", "3094", "6675", "2512", "2523"}
-    assert set(report.passive_local) == {"6672", "3078", "3181", "3095", "3508"}
+    assert set(report.passive_local) == {"6672", "3078", "3181", "3095", "3508", "3153", "3161", "2517", "3170"}
 
 
 def test_a_new_patch_updates_crit_damage_and_passive_numbers(descriptions):

@@ -253,3 +253,98 @@ def test_kraken_damage_is_flat_until_level_8_then_linear(level, expected):
     # LoL 위키 V26.23: 원거리 0.8 × (150, 레벨 9~18에 레벨당 +5) -> 1~8레벨 120, 18레벨 160
     p = Item.load_all()["6672"].passive
     assert level_scaled(p["damage"], level, p["damage_flat_until_level"]) == pytest.approx(expected)
+
+
+# --- 16.23.1 추가 아이템 고유 효과 (LoL 위키 V26.23 원거리 수치) ---------------------------------
+
+from app.services.item_effects import ItemCombat, passive_stat_bonus, total_move_speed  # noqa: E402
+from app.services.item_rules import jack_of_all_trades_stat_types  # noqa: E402
+
+
+@pytest.mark.parametrize("ratio", [1.0, 0.5])
+def test_ruined_king_procs_on_every_shot_from_current_health(kit, opponent, armor_factor, ratio):
+    result = dps_combo(kit, LEVEL, _stats(), opponent, LEVEL, target_health_ratio=ratio, item_build=_build("3153"))
+    current = ratio * opponent.health_at_level(LEVEL)
+    procs = _procs(result, "안개의 검 (몰락한 왕의 검)")
+    # 행동별로 합산: t0~t2는 패시브 2연발(2발), t3·t4는 1발
+    assert [t for t, _ in procs] == [0.0, 1.0, 2.0, 3.0, 4.0]
+    per_shot = 0.06 * current * armor_factor
+    assert [d for _, d in procs] == [pytest.approx(per_shot * n) for n in (2, 2, 2, 1, 1)]
+
+
+def test_shojin_stacks_once_per_damaging_cast_and_expires():
+    combat = ItemCombat(_build("3161"), LEVEL, _stats(), 1.0, 2000.0)
+    assert combat.ability_damage_multiplier(0.0) == 1.0
+    for t in (0.0, 1.0, 2.0):
+        combat.on_ability_damage(t)
+    assert combat.ability_damage_multiplier(2.0) == pytest.approx(1.09)
+    assert combat.passive_shot_multiplier(2.0) == pytest.approx(1.09)
+    for t in (3.0, 4.0):
+        combat.on_ability_damage(t)
+    assert combat.ability_damage_multiplier(4.0) == pytest.approx(1.12)  # 최대 4스택
+    assert combat.ability_damage_multiplier(10.0) == pytest.approx(1.12)  # 마지막 스택 후 6초까지 유지
+    assert combat.ability_damage_multiplier(10.1) == 1.0
+
+
+def test_shojin_amplifies_later_abilities_and_only_the_second_passive_shot(kit, opponent):
+    plain = dps_combo(kit, LEVEL, _stats(), opponent, LEVEL)
+    shojin = dps_combo(kit, LEVEL, _stats(), opponent, LEVEL, item_build=_build("3161"))
+
+    def first(result, action):
+        return next(e for e in result.events if e.action == action)
+
+    # Q(t0)는 시전 전 스택 0 -> 증폭 없음, W(t1)는 Q 스택 1개 -> 3%
+    assert first(shojin, "Q").damage == pytest.approx(first(plain, "Q").damage)
+    assert first(shojin, "W").damage == pytest.approx(first(plain, "W").damage * 1.03)
+    # t1 평타(2연발)는 두 번째 탄환만 3% 증폭
+    shot = 100 * armor_factor_of(opponent)
+    second = shot * kit.passive_second_shot_ratio(LEVEL)
+    t1_plain = [e for e in plain.events if e.time == 1.0 and e.action.startswith("평타")][0].damage
+    t1_shojin = [e for e in shojin.events if e.time == 1.0 and e.action.startswith("평타")][0].damage
+    assert t1_plain == pytest.approx(shot + second)
+    assert t1_shojin == pytest.approx(shot + second * 1.03)
+
+
+def armor_factor_of(opponent):
+    armor = opponent.armor_at_level(LEVEL)
+    return 100 / (100 + armor)
+
+
+def test_basic_ability_haste_applies_only_to_basic_abilities():
+    stats = replace(_stats(ability_haste=10), basic_ability_haste=25)
+    assert stats.cooldown_haste("Q") == 35
+    assert stats.cooldown_haste("E") == 35
+    assert stats.cooldown_haste("R") == 10
+
+
+def test_shojin_basic_haste_is_not_a_jack_of_all_trades_stat():
+    assert jack_of_all_trades_stat_types(_build("3161").items) == {"FlatPhysicalDamageMod", "FlatHPPoolMod"}
+
+
+@pytest.mark.parametrize("base, flat, percent, expected", [
+    (335, 65, 0.0, 400),               # 캡 없음
+    (335, 65, 0.04, 416 * 0.8 + 83),   # 415~490 구간
+    (335, 200, 0.0, 535 * 0.5 + 230),  # 490 초과
+])
+def test_total_move_speed_soft_caps(base, flat, percent, expected):
+    assert total_move_speed(base, flat, percent) == pytest.approx(expected)
+
+
+def test_swiftmarch_gives_adaptive_force_from_total_move_speed():
+    bonus = passive_stat_bonus(_build("3170"), 335, 0.0)
+    assert bonus.attack_damage == pytest.approx(0.05 * 400 * 0.6)  # 이동 속도 400의 5% = 적응형 20 = 공격력 12
+
+
+def test_endless_hunger_haste_uses_bonus_ad_including_swiftmarch():
+    assert passive_stat_bonus(_build("2517"), 335, 65.0).ability_haste == pytest.approx(5 + 6.5)
+    both = passive_stat_bonus(_build("2517", "3170"), 335, 65.0)
+    assert both.ability_haste == pytest.approx(5 + 0.1 * (65 + 12))
+
+
+def test_combine_stats_applies_item_passive_stats():
+    lucian = Champion.load().stats_at_level(LEVEL)
+    stats = combine_stats(lucian, _build("2517", "3170", "3161"))
+    assert stats.bonus_attack_damage == pytest.approx(65 + 45 + 12)
+    assert stats.ability_haste == pytest.approx(5 + 0.1 * (65 + 45 + 12))
+    assert stats.basic_ability_haste == 25
+    assert stats.max_health == pytest.approx(lucian.hp + 450)

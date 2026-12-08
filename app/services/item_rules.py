@@ -5,7 +5,8 @@ check_build는 예외를 던지지 않고 위반을 모두 돌려주며, ItemBui
 
 검사하는 규칙 (CLAUDE.md "아이템 규칙")
 1. 인벤토리 6칸: 시작 아이템, 신발, 요정의 부적도 모두 1칸.
-2. 같은 계열(unique_group)은 1개만: 최후의 속삭임(도미닉/필멸자/세릴다/경계/칠흑), 주문검(삼위일체/정수 약탈자).
+2. 같은 계열(unique_group)은 1개만: 최후의 속삭임(도미닉/필멸자/세릴다/경계/칠흑), 주문검(삼위일체/정수 약탈자),
+   생명선(불멸의 철갑궁/맬모셔스의 아귀, LoL 위키 itemlimit "Lifeline").
 3. % 방어구 관통 아이템은 1개만: 스탯에 PercentArmorPenetrationMod가 있거나 armor_pen_percent=true인 아이템
    (경계, 칠흑의 양날 도끼). 지금은 모두 최후의 속삭임 계열이라 2번과 겹치지만, 안전장치로 따로 검사한다.
 
@@ -28,7 +29,7 @@ RULE_SLOT_LIMIT = "slot_limit"
 RULE_UNIQUE_GROUP = "unique_group"
 RULE_ARMOR_PEN_PERCENT = "armor_pen_percent"
 
-UNIQUE_GROUP_LABELS = {"LastWhisper": "최후의 속삭임", "Spellblade": "주문검"}
+UNIQUE_GROUP_LABELS = {"LastWhisper": "최후의 속삭임", "Spellblade": "주문검", "Lifeline": "생명선"}
 
 FAERIE_CHARM_ID = "1004"
 JACK_OF_ALL_TRADES_MAX_STACKS = 10

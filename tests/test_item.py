@@ -44,7 +44,8 @@ def test_level_estimate_counts_only_completed_items():
         "도미닉 경의 인사", "불멸의 철갑궁", "유령 무희", "래피드파이어 대포", "스톰레이저",
         "나보리 신속검", "악마사냥꾼의 화살", "헥스옵틱 C44", "필멸자의 운명", "징수의 총", "정수 약탈자",
         "세릴다의 원한", "경계", "칠흑의 양날 도끼",
-    }  # 요정의 부적(하위 재료)은 제외
+        "몰락한 왕의 검", "쇼진의 창", "죽음의 무도", "수호 천사", "맬모셔스의 아귀", "끝없는 갈망",
+    }  # 요정의 부적(하위 재료)과 신발 강화(건메탈 군화 등)는 제외
 
 
 CRIT_ITEM_IDS = {
@@ -134,3 +135,30 @@ def test_item_build_slot_limit_message():
         build.add(items[item_id])
     with pytest.raises(ValueError, match="최대 6개"):
         build.add(items["1004"])
+
+
+def test_boot_upgrades_cost_the_same_as_their_base_boots():
+    # CLAUDE.md: 신발 강화는 추가 비용 0. Data Dragon 16.23.1 gold.total도 강화 전 신발과 같음
+    items = Item.load_all()
+    for upgrade_id, base_id in (("3172", "3006"), ("3170", "3009"), ("3171", "3158")):
+        upgrade = items[upgrade_id]
+        assert upgrade.is_boots and upgrade.upgrade_of == base_id
+        assert upgrade.gold == items[base_id].gold
+
+
+def test_lifeline_items_cannot_be_combined():
+    items = Item.load_all()
+    build = ItemBuild()
+    build.add(items["6673"])  # 불멸의 철갑궁
+    with pytest.raises(ValueError, match="생명선"):
+        build.add(items["3156"])  # 맬모셔스의 아귀
+
+
+def test_new_candidate_items_have_official_korean_names_and_gold():
+    items = Item.load_all()
+    expected = {
+        "3153": ("몰락한 왕의 검", 3200), "3161": ("쇼진의 창", 3100), "6333": ("죽음의 무도", 3300),
+        "3026": ("수호 천사", 3200), "3156": ("맬모셔스의 아귀", 3100), "2517": ("끝없는 갈망", 3100),
+        "3172": ("건메탈 군화", 1100), "3170": ("신속행진", 1000), "3171": ("핏빛 명석함", 900),
+    }
+    assert {i: (items[i].name, items[i].gold) for i in expected} == expected

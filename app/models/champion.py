@@ -55,6 +55,7 @@ class ChampionStatsAtLevel:
     magic_resist: float
     attack_damage: float
     attack_speed: float
+    move_speed: float = 0.0
 
 
 @dataclass(frozen=True)
@@ -99,4 +100,5 @@ class Champion:
             magic_resist=b.magic_resist + b.magic_resist_per_level * g,
             attack_damage=b.attack_damage + b.attack_damage_per_level * g,
             attack_speed=attack_speed,
+            move_speed=b.move_speed,
         )

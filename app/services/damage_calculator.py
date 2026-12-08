@@ -6,6 +6,7 @@ from app.models.champion import ChampionStatsAtLevel
 from app.models.item import ItemBuild
 from app.models.opponent import Opponent
 from app.models.rune import RunePage
+from app.services.item_effects import passive_stat_bonus
 from app.services.mitigation import damage_after_resist, effective_armor
 from app.services.rune_effects import rune_stat_bonus
 
@@ -32,6 +33,13 @@ class CombinedStats:
     armor_pen_percent: float = 0.0  # 방어구 관통 % (도미닉 경의 인사 35%, 필멸자의 운명 30%)
     lethality: float = 0.0  # 물리 관통력 (징수의 총 10)
     max_health: float = 0.0  # 루시안 최대 체력 = 레벨 기준 체력 + 아이템 체력 (선체파괴자 피해 계산용)
+    basic_ability_haste: float = 0.0  # Q/W/E에만 적용되는 추가 스킬 가속 (쇼진의 창 25)
+
+    def cooldown_haste(self, skill_key: str) -> float:
+        """해당 스킬의 쿨타임 계산에 쓰는 스킬 가속 (기본 스킬은 기본 스킬 가속 포함)."""
+        if skill_key in ("Q", "W", "E"):
+            return self.ability_haste + self.basic_ability_haste
+        return self.ability_haste
 
     def effective_armor(self, armor: float) -> float:
         """방어구 관통/물리 관통력을 적용한 대상의 실질 방어력."""
@@ -63,6 +71,9 @@ def combine_stats(
 
     flat_ad = items.get("FlatPhysicalDamageMod", 0.0) + runes.attack_damage
     percent_as = items.get("PercentAttackSpeedMod", 0.0) + runes.attack_speed
+    # 스탯을 바꾸는 아이템 고유 효과 (신속행진 적응형 능력치 -> 끝없는 갈망 추가 공격력 비례 스킬 가속, 쇼진의 창)
+    passive = passive_stat_bonus(item_build, champion_stats.move_speed, flat_ad)
+    flat_ad += passive.attack_damage
 
     return CombinedStats(
         attack_damage=champion_stats.attack_damage + flat_ad,
@@ -70,12 +81,13 @@ def combine_stats(
         attack_speed=champion_stats.attack_speed * (1 + percent_as),
         crit_chance=min(items.get("FlatCritChanceMod", 0.0), 1.0),
         life_steal_percent=items.get("PercentLifeStealMod", 0.0) + runes.life_steal,
-        ability_haste=items.get("AbilityHaste", 0.0) + runes.ability_haste,
+        ability_haste=items.get("AbilityHaste", 0.0) + runes.ability_haste + passive.ability_haste,
         crit_damage=BASE_CRIT_DAMAGE + item_build.crit_damage_bonus(),
         bonus_attack_speed=percent_as,
         armor_pen_percent=item_build.armor_pen_percent(),
         lethality=items.get("Lethality", 0.0),
         max_health=champion_stats.hp + items.get("FlatHPPoolMod", 0.0),
+        basic_ability_haste=passive.basic_ability_haste,
     )
 
 

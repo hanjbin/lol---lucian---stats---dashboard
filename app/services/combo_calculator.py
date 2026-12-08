@@ -131,10 +131,11 @@ class _ComboSimulator:
             resist = self.armor if skill.damage_type == PHYSICAL else self.magic_resist
             damage = damage_after_resist(raw, resist) * self.runes.damage_multiplier(
                 t, is_ultimate=key == "R"
-            )
+            ) * self.items.ability_damage_multiplier(t)
+            self.items.on_ability_damage(t)
             procs = self.runes.after_ability(t)
         self._record(t, key, damage, procs)
-        self.ready_at[key] = t + skill.cooldown_at(self.ranks[key], self.stats.ability_haste)
+        self.ready_at[key] = t + skill.cooldown_at(self.ranks[key], self.stats.cooldown_haste(key))
         self.empowered = True
 
     def attack(self, t: float) -> float:
@@ -142,11 +143,13 @@ class _ComboSimulator:
         shot_ratios = [1.0] + ([self.passive_ratio] if self.empowered else [])
         damage = 0.0
         procs: List[DamageProc] = []
-        for ratio in shot_ratios:
+        for shot, ratio in enumerate(shot_ratios):
             procs += self.runes.before_attack(t)
             ad = self.stats.attack_damage + self.runes.bonus_attack_damage()
             crit_factor, true_ratio, crit_item = self.items.shot_crit(t)
             raw = ad * ratio * crit_factor * self.items.basic_attack_multiplier()
+            if shot == 1:  # 패시브 2연발의 두 번째 탄환 (쇼진의 창 증폭)
+                raw *= self.items.passive_shot_multiplier(t)
             multiplier = self.runes.damage_multiplier(t)
             damage += damage_after_resist(raw, self.armor) * multiplier
             if true_ratio:

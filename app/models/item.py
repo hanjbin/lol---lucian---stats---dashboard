@@ -27,6 +27,7 @@ class Item:
     passive: Optional[dict] = field(default=None, hash=False, compare=False)
     # 같은 계열 중 1개만 살 수 있는 아이템 그룹 (예: 주문검 - 삼위일체/정수 약탈자, 최후의 속삭임 - 도미닉/필멸자/세릴다/경계/칠흑)
     unique_group: Optional[str] = None
+    upgrade_of: Optional[str] = None  # 신발 강화(건메탈 군화 등)의 강화 전 신발 id. 강화 비용은 0으로 본다
 
     @property
     def counts_for_level_estimate(self) -> bool:
@@ -62,6 +63,7 @@ class Item:
                 armor_pen_percent_effect=data.get("armor_pen_percent", False),
                 passive=data.get("passive"),
                 unique_group=data.get("unique_group"),
+                upgrade_of=data.get("upgrade_of"),
             )
         return items
 

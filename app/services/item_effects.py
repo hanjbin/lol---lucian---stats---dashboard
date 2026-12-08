@@ -26,6 +26,18 @@
 - 헥스옵틱 C44 (확대): 대상과의 거리 50당 기본 공격 피해 1% 증가(최대 10%). 루시안 사거리(500) 끝에서
   공격한다고 가정해 최대치 10% 적용.
 
+아래 수치는 LoL 위키 Module:ItemData/data (2026-11-17 [[V26.23]] 편집본)의 원거리 값:
+- 몰락한 왕의 검 (안개의 검): 기본 공격 적중 시 대상 현재 체력의 6% 추가 물리 피해. 적중 시 효과라
+  크라켄처럼 패시브 2연발의 두 번째 탄환에도 적용. 현재 체력 = 최대 체력 × 상대 현재 체력 비율.
+- 쇼진의 창 (집중된 의지): 스킬 피해를 입히면 6초 동안 스택(최대 4), 스택당 스킬 피해와 루시안 패시브
+  2연발의 두 번째 탄환 피해 3% 증가. 스택은 피해를 주는 스킬 시전 1회에 1개(E는 피해가 없어 스택 없음),
+  그 시전의 피해는 시전 전 스택으로 계산하고 피해 후 스택 추가. 새 스택마다 6초 지속시간 갱신.
+  드래곤의 힘: 기본 스킬(Q/W/E) 가속 25 (CombinedStats.basic_ability_haste).
+- 끝없는 갈망 (기근): 스킬 가속 5 + 추가 공격력의 10%.
+- 신속행진 (녹서스의 열광): 총 이동 속도의 5%만큼 적응형 능력치 (루시안은 공격력, 1 = 공격력 0.6).
+  총 이동 속도 = (기본 + 고정 이동 속도) × (1 + % 이동 속도) 후 소프트 캡(415 초과 80%, 490 초과 50%,
+  LoL 위키 Movement speed). 전투 중 일시 효과(루시안 W, 마법의 신발 등)는 제외.
+
 모델링하지 않은 효과 (1:1 데미지와 무관): 루난의 허리케인 추가 화살(주변 다른 적 대상), 피바라기 보호막,
 불멸의 철갑궁 보호막, 유령 무희 유령 상태, 필멸자의 운명 치유 감소, 악마사냥꾼의 화살 궁극기 가속,
 헥스옵틱 처치 시 사거리 증가, 판금 장화 피해 감소, 이동 속도 효과 등. 무한의 대검 치명타 피해량은 CombinedStats.crit_damage에 반영됨.
@@ -44,7 +56,7 @@ from dataclasses import dataclass
 from typing import TYPE_CHECKING, Dict, List, Optional
 
 from app.models.item import ItemBuild
-from app.services.rune_effects import level_scaled
+from app.services.rune_effects import ADAPTIVE_FORCE_TO_AD, level_scaled
 
 if TYPE_CHECKING:
     from app.services.damage_calculator import CombinedStats
@@ -54,6 +66,54 @@ PHYSICAL_DAMAGE = "physical"
 MAGIC_DAMAGE = "magic"
 TRUE_DAMAGE = "true"
 BASIC_ABILITIES = ("Q", "W", "E")
+
+
+MOVE_SPEED_SOFT_CAP_1 = 415
+MOVE_SPEED_SOFT_CAP_2 = 490
+
+
+def total_move_speed(base: float, flat_bonus: float, percent_bonus: float) -> float:
+    """(기본 + 고정) × (1 + %) 후 소프트 캡 적용 (LoL 위키 Movement speed: 415~490 구간 80%, 490 초과 50%)."""
+    raw = (base + flat_bonus) * (1 + percent_bonus)
+    if raw > MOVE_SPEED_SOFT_CAP_2:
+        return raw * 0.5 + 230
+    if raw > MOVE_SPEED_SOFT_CAP_1:
+        return raw * 0.8 + 83
+    return raw
+
+
+@dataclass(frozen=True)
+class PassiveStatBonus:
+    attack_damage: float = 0.0
+    ability_haste: float = 0.0
+    basic_ability_haste: float = 0.0
+
+
+def passive_stat_bonus(item_build: ItemBuild, base_move_speed: float, bonus_attack_damage: float) -> PassiveStatBonus:
+    """스탯을 바꾸는 고유 효과: 신속행진 적응형 능력치, 끝없는 갈망 스킬 가속, 쇼진의 창 기본 스킬 가속.
+
+    bonus_attack_damage는 아이템/룬 추가 공격력. 신속행진 공격력을 먼저 더한 뒤 끝없는 갈망 가속을 계산한다.
+    """
+    passives: Dict[str, dict] = {}
+    for item in item_build.items:
+        if item.passive:
+            passives.setdefault(item.passive["key"], item.passive)
+
+    ad = haste = basic_haste = 0.0
+    p = passives.get("NoxianFervor")
+    if p:
+        stats = item_build.total_stats()
+        move_speed = total_move_speed(
+            base_move_speed, stats.get("FlatMovementSpeedMod", 0.0), stats.get("PercentMovementSpeedMod", 0.0)
+        )
+        ad += p["move_speed_adaptive_ratio"] * move_speed * ADAPTIVE_FORCE_TO_AD
+    p = passives.get("Famine")
+    if p:
+        haste += p["ability_haste"] + p["bonus_ad_ratio"] * (bonus_attack_damage + ad)
+    p = passives.get("FocusedWill")
+    if p:
+        basic_haste += p["basic_ability_haste"]
+    return PassiveStatBonus(attack_damage=ad, ability_haste=haste, basic_ability_haste=basic_haste)
 
 
 @dataclass(frozen=True)
@@ -95,6 +155,8 @@ class ItemCombat:
         self._barrage_charges = 0
         self._barrage_until: Optional[float] = None
         self._barrage_ready_at = float("-inf")
+        self._focused_will_stacks = 0
+        self._focused_will_until: Optional[float] = None
 
     @property
     def _base_attack_damage(self) -> float:
@@ -120,6 +182,30 @@ class ItemCombat:
         """기본 공격 시 기본 스킬 남은 재사용 대기시간 감소 비율 (나보리 신속검)."""
         p = self._passives.get("Transcendence")
         return p["remaining_cooldown_reduction"] if p else 0.0
+
+    def _focused_will_amp(self, t: float) -> float:
+        p = self._passives.get("FocusedWill")
+        if not p or self._focused_will_until is None or t > self._focused_will_until:
+            return 1.0
+        return 1 + p["amp_per_stack"] * self._focused_will_stacks
+
+    def ability_damage_multiplier(self, t: float) -> float:
+        """스킬 피해 배율 (쇼진의 창 집중된 의지)."""
+        return self._focused_will_amp(t)
+
+    def passive_shot_multiplier(self, t: float) -> float:
+        """루시안 패시브 2연발의 두 번째 탄환 배율 (쇼진의 창 집중된 의지)."""
+        return self._focused_will_amp(t)
+
+    def on_ability_damage(self, t: float) -> None:
+        """피해를 주는 스킬 시전 1회 후 (쇼진의 창 스택 1개)."""
+        p = self._passives.get("FocusedWill")
+        if not p:
+            return
+        if self._focused_will_until is None or t > self._focused_will_until:
+            self._focused_will_stacks = 0
+        self._focused_will_stacks = min(self._focused_will_stacks + 1, p["max_stacks"])
+        self._focused_will_until = t + p["stack_duration_seconds"]
 
     def on_skill_cast(self, t: float, key: str = "") -> None:
         p = self._passives.get("Spellblade")
@@ -189,6 +275,11 @@ class ItemCombat:
                 self._kraken_stacks = 0
             else:
                 self._kraken_stacks += 1
+
+        p = self._passives.get("MistsEdge")
+        if p:
+            current_health = self.target_health_ratio * self.target_max_health
+            procs.append(ItemProc(p["name"], p["current_health_ratio"] * current_health))
 
         p = self._passives.get("Skipper")
         if p:
