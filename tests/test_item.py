@@ -43,7 +43,8 @@ def test_level_estimate_counts_only_completed_items():
         "무한의 대검", "크라켄 학살자", "피바라기", "루난의 허리케인", "삼위일체", "선체파괴자",
         "도미닉 경의 인사", "불멸의 철갑궁", "유령 무희", "래피드파이어 대포", "스톰레이저",
         "나보리 신속검", "악마사냥꾼의 화살", "헥스옵틱 C44", "필멸자의 운명", "징수의 총", "정수 약탈자",
-    }
+        "세릴다의 원한", "경계", "칠흑의 양날 도끼",
+    }  # 요정의 부적(하위 재료)은 제외
 
 
 CRIT_ITEM_IDS = {
@@ -74,3 +75,43 @@ def test_infinity_edge_crit_damage_bonus_does_not_stack():
     build.add(items["3031"])
     build.add(items["3031"])
     assert build.crit_damage_bonus() == 0.30
+
+
+def test_every_item_has_local_gold():
+    # Data Dragon 16.21.1 gold.total. API를 못 받아도 골드 보정에 쓸 수 있도록 로컬에 저장
+    items = Item.load_all()
+    assert all(item.gold > 0 for item in items.values())
+    assert items["3031"].gold == 3500  # 무한의 대검
+    assert items["3078"].gold == 3333  # 삼위일체
+    assert items["1004"].gold == 200  # 요정의 부적
+    assert items["3006"].gold == 1100  # 광전사의 군화
+
+
+def test_last_whisper_group_has_five_items():
+    items = Item.load_all()
+    group = {item.name for item in items.values() if item.unique_group == "LastWhisper"}
+    assert group == {"도미닉 경의 인사", "필멸자의 운명", "세릴다의 원한", "경계", "칠흑의 양날 도끼"}
+
+
+def test_new_last_whisper_items_stats():
+    items = Item.load_all()
+    serylda, terminus, cleaver = items["6694"], items["3302"], items["3071"]
+    assert serylda.stats == {"FlatPhysicalDamageMod": 45, "PercentArmorPenetrationMod": 0.35, "AbilityHaste": 15}
+    assert terminus.stats == {"FlatPhysicalDamageMod": 30, "PercentAttackSpeedMod": 0.35}
+    assert cleaver.stats == {"FlatPhysicalDamageMod": 45, "FlatHPPoolMod": 400, "AbilityHaste": 20}
+    # 고유 효과는 아직 딜 계산에 넣지 않음
+    assert serylda.passive is None and terminus.passive is None and cleaver.passive is None
+
+
+def test_armor_pen_percent_flag_only_on_effect_items():
+    items = Item.load_all()
+    flagged = {item.name for item in items.values() if item.armor_pen_percent_effect}
+    assert flagged == {"경계", "칠흑의 양날 도끼"}
+
+
+def test_faerie_charm_is_a_component_with_one_stat():
+    charm = Item.load_all()["1004"]
+    assert charm.name == "요정의 부적"
+    assert charm.stats == {"PercentBaseMPRegenMod": 0.5}
+    assert charm.is_component
+    assert not charm.counts_for_level_estimate

@@ -32,6 +32,7 @@ STAT_NAME_TO_KEY = {
     "Tenacity": "PercentTenacityMod",
     "Armor Penetration": "PercentArmorPenetrationMod",
     "Lethality": "Lethality",
+    "Base Mana Regen": "PercentBaseMPRegenMod",  # 요정의 부적
 }
 CRIT_DAMAGE_STAT = "Critical Strike Damage"  # 무한의 대검 추가 치명타 피해량 -> crit_damage_bonus 필드
 

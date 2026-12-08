@@ -166,8 +166,47 @@ def test_fetch_item_data_builds_url_and_extracts_stats_and_description(monkeypat
     items = fetch_item_data("16.21.1")
 
     assert seen["url"] == "https://ddragon.leagueoflegends.com/cdn/16.21.1/data/en_US/item.json"
-    assert items == {"3031": {"stats": {"FlatPhysicalDamageMod": 80}, "description": "<stats></stats>"}}
+    assert items == {"3031": {"stats": {"FlatPhysicalDamageMod": 80}, "description": "<stats></stats>", "gold": None}}
 
 
 def test_result_type_is_item_load_result():
     assert isinstance(load_items(use_api=False), ItemLoadResult)
+
+
+def test_fetch_item_data_extracts_gold_total(monkeypatch):
+    monkeypatch.setattr(data_dragon, "_get_json", lambda url, timeout=5: {
+        "data": {
+            "3031": {"stats": {}, "gold": {"base": 725, "total": 3500, "sell": 2450}},
+            "3072": {"stats": {}, "gold": {"total": "비쌈"}},
+        }
+    })
+    items = fetch_item_data("16.21.1")
+
+    assert items["3031"]["gold"] == 3500
+    assert items["3072"]["gold"] is None
+
+
+def test_merge_updates_gold_from_api(local_raw):
+    api = {"3031": {"stats": {}, "gold": 3600}}
+    merged, report = merge_item_data(local_raw, api, NEW_VERSION)
+
+    assert merged["data"]["3031"]["gold"] == 3600
+    assert isinstance(merged["data"]["3031"]["gold"], int)
+    assert [(c.stat, c.old, c.new, c.label) for c in report.changes] == [("gold", 3500, 3600.0, "가격")]
+
+
+def test_merge_keeps_local_gold_when_api_has_none(local_raw):
+    merged, report = merge_item_data(local_raw, {"3031": {"stats": {}, "gold": None}}, NEW_VERSION)
+
+    assert merged["data"]["3031"]["gold"] == 3500
+    assert report.changes == []
+
+
+def test_local_gold_is_used_when_network_fails():
+    def offline():
+        raise urllib.error.URLError("인터넷 연결 없음")
+
+    result = load_items(use_api=True, fetch_version=offline)
+
+    assert result.source == "local"
+    assert result.items["3031"].gold == 3500

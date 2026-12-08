@@ -1,5 +1,5 @@
 {
-  "_comment": "Data Dragon 16.19.1 item.json 기준 아이템 데이터 (stats 키 이름도 Data Dragon 형식). crit_damage_bonus는 Data Dragon stats에 없는 패시브 효과라 별도 필드로 둠(추가 치명타 피해량, 0.30 = +30%p). Data Dragon stats에는 없고 설명에만 있는 스탯(AbilityHaste, PercentOmnivampMod, FlatMagicPenetrationMod, PercentTenacityMod)은 다재다능 스택 계산과 쿨타임에 필요해 설명 수치로 추가함. passive는 콤보 데미지에 영향을 주는 고유 효과로, 위키 기준 원거리 수치 (구현은 app/services/item_effects.py). [a, b]는 레벨 1~18 선형 보간. starter=true는 시작 아이템(도란류), boots=true는 신발로, 둘 다 상대 레벨 추정의 아이템 개수에서 제외. 1:1 데미지와 무관한 효과(루난의 허리케인 추가 화살, 피바라기 보호막, 판금 장화 피해 감소, 이동 속도 등)는 모델링하지 않음. 치명타 확률 아이템 13종의 공격력/공격속도/치명타 확률은 metabot.gg(패치 26.20) 표 기준, 고유 효과와 부가 스탯(방어구 관통 PercentArmorPenetrationMod, 물리 관통력 Lethality, 스킬 가속, 이동 속도)은 LoL 위키/riftpatchnotes 기준. Lethality와 PercentArmorPenetrationMod는 Data Dragon stats에 없어 직접 넣은 값. unique_group이 같은 아이템(주문검: 삼위일체/정수 약탈자, 최후의 속삭임: 도미닉 경의 인사/필멸자의 운명)은 1개만 장착 가능. 불멸의 철갑궁 보호막, 유령 무희 유령 상태, 필멸자의 운명 치유 감소는 데미지와 무관해 모델링하지 않음. 한국어 이름 중 일부(악마사냥꾼의 화살, 필멸자의 운명, 징수의 총)는 공식 표기 확인 필요.",
+  "_comment": "Data Dragon 16.19.1 item.json 기준 아이템 데이터 (stats 키 이름도 Data Dragon 형식). crit_damage_bonus는 Data Dragon stats에 없는 패시브 효과라 별도 필드로 둠(추가 치명타 피해량, 0.30 = +30%p). Data Dragon stats에는 없고 설명에만 있는 스탯(AbilityHaste, PercentOmnivampMod, FlatMagicPenetrationMod, PercentTenacityMod)은 다재다능 스택 계산과 쿨타임에 필요해 설명 수치로 추가함. passive는 콤보 데미지에 영향을 주는 고유 효과로, 위키 기준 원거리 수치 (구현은 app/services/item_effects.py). [a, b]는 레벨 1~18 선형 보간. starter=true는 시작 아이템(도란류), boots=true는 신발로, 둘 다 상대 레벨 추정의 아이템 개수에서 제외. 1:1 데미지와 무관한 효과(루난의 허리케인 추가 화살, 피바라기 보호막, 판금 장화 피해 감소, 이동 속도 등)는 모델링하지 않음. 치명타 확률 아이템 13종의 공격력/공격속도/치명타 확률은 metabot.gg(패치 26.20) 표 기준, 고유 효과와 부가 스탯(방어구 관통 PercentArmorPenetrationMod, 물리 관통력 Lethality, 스킬 가속, 이동 속도)은 LoL 위키/riftpatchnotes 기준. Lethality와 PercentArmorPenetrationMod는 Data Dragon stats에 없어 직접 넣은 값. unique_group이 같은 아이템(주문검: 삼위일체/정수 약탈자, 최후의 속삭임: 도미닉 경의 인사/필멸자의 운명)은 1개만 장착 가능. 불멸의 철갑궁 보호막, 유령 무희 유령 상태, 필멸자의 운명 치유 감소는 데미지와 무관해 모델링하지 않음. 한국어 이름 중 일부(악마사냥꾼의 화살, 필멸자의 운명, 징수의 총)는 공식 표기 확인 필요. gold는 구매 가격(Data Dragon gold.total, 16.21.1 기준 로컬 값이며 API 연결 시 최신 값으로 갱신). 최후의 속삭임 계열(LastWhisper)은 도미닉 경의 인사/필멸자의 운명/세릴다의 원한/경계/칠흑의 양날 도끼 5종. armor_pen_percent=true는 % 방어구 관통이 스탯이 아닌 고유 효과에 있는 아이템(경계, 칠흑의 양날 도끼)으로, PercentArmorPenetrationMod가 있는 아이템과 함께 % 관통 아이템 1개 규칙에 셈 (app/services/item_rules.py). 세릴다의 원한/경계/칠흑의 양날 도끼의 고유 효과(둔화, 빛/어둠 공격, 방어력 감소)는 아직 딜 계산에 넣지 않음. 요정의 부적(1004)은 Data Dragon stats가 비어 있어 설명의 '기본 마나 재생 50%'를 PercentBaseMPRegenMod로 넣음. component=true는 하위 재료 아이템으로, 상대 레벨 추정의 완성 아이템 개수에서 제외.",
   "type": "item",
   "version": "16.21.1",
   "data": {
@@ -10,7 +10,8 @@
         "FlatPhysicalDamageMod": 75.0,
         "FlatCritChanceMod": 0.25
       },
-      "crit_damage_bonus": 0.3
+      "crit_damage_bonus": 0.3,
+      "gold": 3500
     },
     "6672": {
       "name": "크라켄 학살자",
@@ -30,7 +31,8 @@
           168
         ],
         "missing_health_amp": 0.75
-      }
+      },
+      "gold": 3000
     },
     "1055": {
       "name": "도란의 검",
@@ -40,7 +42,8 @@
         "FlatHPPoolMod": 80.0,
         "PercentOmnivampMod": 0.025
       },
-      "starter": true
+      "starter": true,
+      "gold": 450
     },
     "1086": {
       "name": "도란의 활",
@@ -50,7 +53,8 @@
         "PercentAttackSpeedMod": 0.15,
         "PercentOmnivampMod": 0.015
       },
-      "starter": true
+      "starter": true,
+      "gold": 400
     },
     "3006": {
       "name": "광전사의 군화",
@@ -59,7 +63,8 @@
         "PercentAttackSpeedMod": 0.3,
         "FlatMovementSpeedMod": 45.0
       },
-      "boots": true
+      "boots": true,
+      "gold": 1100
     },
     "3008": {
       "name": "탐욕의 군화",
@@ -68,7 +73,8 @@
         "FlatMovementSpeedMod": 45.0,
         "PercentOmnivampMod": 0.04
       },
-      "boots": true
+      "boots": true,
+      "gold": 1100
     },
     "3009": {
       "name": "신속의 장화",
@@ -76,7 +82,8 @@
       "stats": {
         "FlatMovementSpeedMod": 55.0
       },
-      "boots": true
+      "boots": true,
+      "gold": 1000
     },
     "3020": {
       "name": "마법사의 신발",
@@ -85,7 +92,8 @@
         "FlatMovementSpeedMod": 45.0,
         "FlatMagicPenetrationMod": 12.0
       },
-      "boots": true
+      "boots": true,
+      "gold": 1100
     },
     "3047": {
       "name": "판금 장화",
@@ -94,7 +102,8 @@
         "FlatMovementSpeedMod": 45.0,
         "FlatArmorMod": 25.0
       },
-      "boots": true
+      "boots": true,
+      "gold": 1200
     },
     "3111": {
       "name": "헤르메스의 발걸음",
@@ -104,7 +113,8 @@
         "FlatSpellBlockMod": 20.0,
         "PercentTenacityMod": 0.3
       },
-      "boots": true
+      "boots": true,
+      "gold": 1250
     },
     "3158": {
       "name": "명석함의 아이오니아 장화",
@@ -113,7 +123,8 @@
         "FlatMovementSpeedMod": 45.0,
         "AbilityHaste": 10.0
       },
-      "boots": true
+      "boots": true,
+      "gold": 900
     },
     "3072": {
       "name": "피바라기",
@@ -121,7 +132,8 @@
       "stats": {
         "FlatPhysicalDamageMod": 80.0,
         "PercentLifeStealMod": 0.15
-      }
+      },
+      "gold": 3400
     },
     "3085": {
       "name": "루난의 허리케인",
@@ -130,7 +142,8 @@
         "PercentAttackSpeedMod": 0.4,
         "FlatCritChanceMod": 0.25,
         "PercentMovementSpeedMod": 0.05
-      }
+      },
+      "gold": 2650
     },
     "3078": {
       "name": "삼위일체",
@@ -148,7 +161,8 @@
         "cooldown": 1.5,
         "duration_seconds": 10
       },
-      "unique_group": "Spellblade"
+      "unique_group": "Spellblade",
+      "gold": 3333
     },
     "3181": {
       "name": "선체파괴자",
@@ -165,7 +179,8 @@
         "stack_duration_seconds": 10,
         "base_ad_ratio": 0.84,
         "target_max_health_ratio": 0.035
-      }
+      },
+      "gold": 3000
     },
     "3036": {
       "name": "도미닉 경의 인사",
@@ -181,7 +196,8 @@
         "amp_per_100_bonus_health": 0.01,
         "max_amp": 0.15
       },
-      "unique_group": "LastWhisper"
+      "unique_group": "LastWhisper",
+      "gold": 3300
     },
     "6673": {
       "name": "불멸의 철갑궁",
@@ -189,7 +205,8 @@
       "stats": {
         "FlatPhysicalDamageMod": 55.0,
         "FlatCritChanceMod": 0.25
-      }
+      },
+      "gold": 3000
     },
     "3046": {
       "name": "유령 무희",
@@ -198,7 +215,8 @@
         "PercentAttackSpeedMod": 0.65,
         "FlatCritChanceMod": 0.25,
         "PercentMovementSpeedMod": 0.1
-      }
+      },
+      "gold": 2650
     },
     "3094": {
       "name": "래피드파이어 대포",
@@ -214,7 +232,8 @@
         "name": "래피드파이어 대포 (충전 공격)",
         "damage": 40,
         "damage_type": "magic"
-      }
+      },
+      "gold": 2650
     },
     "3095": {
       "name": "스톰레이저",
@@ -230,7 +249,8 @@
         "name": "스톰레이저 (충전 공격)",
         "damage": 100,
         "damage_type": "magic"
-      }
+      },
+      "gold": 3200
     },
     "6675": {
       "name": "나보리 신속검",
@@ -244,7 +264,8 @@
         "key": "Transcendence",
         "name": "나보리 신속검",
         "remaining_cooldown_reduction": 0.15
-      }
+      },
+      "gold": 2650
     },
     "2512": {
       "name": "악마사냥꾼의 화살",
@@ -262,7 +283,8 @@
         "cooldown": 45,
         "forced_crit_ratio": 0.8,
         "true_damage_ratio": 0.15
-      }
+      },
+      "gold": 2650
     },
     "2523": {
       "name": "헥스옵틱 C44",
@@ -277,7 +299,8 @@
         "amp_per_50_units": 0.01,
         "max_amp": 0.1,
         "assumed_distance": 500
-      }
+      },
+      "gold": 2800
     },
     "3033": {
       "name": "필멸자의 운명",
@@ -287,7 +310,8 @@
         "FlatCritChanceMod": 0.25,
         "PercentArmorPenetrationMod": 0.3
       },
-      "unique_group": "LastWhisper"
+      "unique_group": "LastWhisper",
+      "gold": 3000
     },
     "6676": {
       "name": "징수의 총",
@@ -301,7 +325,8 @@
         "key": "Execute",
         "name": "징수의 총 (처형)",
         "health_threshold": 0.05
-      }
+      },
+      "gold": 3000
     },
     "3508": {
       "name": "정수 약탈자",
@@ -319,7 +344,51 @@
         "cooldown": 1.5,
         "duration_seconds": 10
       },
-      "unique_group": "Spellblade"
+      "unique_group": "Spellblade",
+      "gold": 3050
+    },
+    "6694": {
+      "name": "세릴다의 원한",
+      "plaintext": "공격력/방어구 관통/스킬 가속 (고유 효과 둔화는 미구현)",
+      "stats": {
+        "FlatPhysicalDamageMod": 45.0,
+        "PercentArmorPenetrationMod": 0.35,
+        "AbilityHaste": 15.0
+      },
+      "unique_group": "LastWhisper",
+      "gold": 3000
+    },
+    "3302": {
+      "name": "경계",
+      "plaintext": "공격력/공격속도, 어둠 공격 시 방어구·마법 관통 (고유 효과는 미구현)",
+      "stats": {
+        "FlatPhysicalDamageMod": 30.0,
+        "PercentAttackSpeedMod": 0.35
+      },
+      "armor_pen_percent": true,
+      "unique_group": "LastWhisper",
+      "gold": 3000
+    },
+    "3071": {
+      "name": "칠흑의 양날 도끼",
+      "plaintext": "공격력/체력/스킬 가속, 물리 피해 시 대상 방어력 감소 (고유 효과는 미구현)",
+      "stats": {
+        "FlatPhysicalDamageMod": 45.0,
+        "FlatHPPoolMod": 400.0,
+        "AbilityHaste": 20.0
+      },
+      "armor_pen_percent": true,
+      "unique_group": "LastWhisper",
+      "gold": 3000
+    },
+    "1004": {
+      "name": "요정의 부적",
+      "plaintext": "기본 마나 재생 (다재다능 10스택용)",
+      "stats": {
+        "PercentBaseMPRegenMod": 0.5
+      },
+      "component": true,
+      "gold": 200
     }
   }
 }

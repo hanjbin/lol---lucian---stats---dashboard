@@ -4,7 +4,8 @@
 1. stats의 기본 스탯(API_STAT_KEYS): Data Dragon item.json의 stats 숫자 그대로.
 2. 설명(description)에만 있는 스탯(DESCRIPTION_STAT_KEYS)과 추가 치명타 피해량(crit_damage_bonus):
    설명의 <stats> 목록에서 읽음 (services/item_description.py).
-3. 고유 효과(passive) 수치: 설명 문장에 숫자가 적혀 있는 효과만 읽어서 갱신. 숫자가 없는 효과
+3. 구매 가격(gold): item.json의 gold.total.
+4. 고유 효과(passive) 수치: 설명 문장에 숫자가 적혀 있는 효과만 읽어서 갱신. 숫자가 없는 효과
    (크라켄 학살자, 주문검, 선체파괴자, 스톰레이저)는 로컬 값을 유지하고 화면에 그렇게 표시한다.
 
 원칙
@@ -47,8 +48,10 @@ DESCRIPTION_STAT_KEYS = (
     "PercentTenacityMod",
     "PercentArmorPenetrationMod",
     "Lethality",
+    "PercentBaseMPRegenMod",
 )
 CRIT_DAMAGE_FIELD = "crit_damage_bonus"
+GOLD_FIELD = "gold"
 
 STAT_LABELS = {
     "FlatPhysicalDamageMod": "공격력",
@@ -66,7 +69,9 @@ STAT_LABELS = {
     "PercentTenacityMod": "강인함",
     "PercentArmorPenetrationMod": "방어구 관통",
     "Lethality": "물리 관통력",
+    "PercentBaseMPRegenMod": "기본 마나 재생",
     CRIT_DAMAGE_FIELD: "추가 치명타 피해량",
+    GOLD_FIELD: "가격",
 }
 
 PASSIVE_FIELD_LABELS = {
@@ -82,7 +87,7 @@ PASSIVE_FIELD_LABELS = {
     "amp_per_50_units": "거리 50당 피해 증가",
 }
 
-ApiItems = Dict[str, dict]  # {아이템 id: {"stats": {...}, "description": "..."}}
+ApiItems = Dict[str, dict]  # {아이템 id: {"stats": {...}, "description": "...", "gold": 3000}}
 
 
 def _get_json(url: str, timeout: float = TIMEOUT_SECONDS):
@@ -102,7 +107,7 @@ def fetch_latest_version(timeout: float = TIMEOUT_SECONDS) -> str:
 def fetch_item_data(
     version: str, locale: str = DEFAULT_LOCALE, timeout: float = TIMEOUT_SECONDS
 ) -> ApiItems:
-    """해당 버전 item.json에서 {아이템 id: {stats, description}} 만 뽑아 반환."""
+    """해당 버전 item.json에서 {아이템 id: {stats, description, gold}} 만 뽑아 반환."""
     raw = _get_json(f"{BASE_URL}/cdn/{version}/data/{locale}/item.json", timeout)
     data = raw["data"]
     if not isinstance(data, dict):
@@ -111,6 +116,7 @@ def fetch_item_data(
         str(item_id): {
             "stats": entry["stats"],
             "description": entry.get("description") if isinstance(entry.get("description"), str) else "",
+            "gold": _gold_total(entry),
         }
         for item_id, entry in data.items()
         if isinstance(entry, dict) and isinstance(entry.get("stats"), dict)
@@ -119,6 +125,12 @@ def fetch_item_data(
 
 def _is_number(value) -> bool:
     return isinstance(value, (int, float)) and not isinstance(value, bool)
+
+
+def _gold_total(entry: dict) -> Optional[int]:
+    gold = entry.get("gold")
+    total = gold.get("total") if isinstance(gold, dict) else None
+    return int(total) if _is_number(total) else None
 
 
 @dataclass(frozen=True)
@@ -172,6 +184,9 @@ def merge_item_data(local_raw: dict, api_items: ApiItems, version: str):
         for key in API_STAT_KEYS:
             if _is_number(api_stats.get(key)):
                 _set(stats, key, api_stats[key], item_id, item, report, key)
+
+        if _is_number(api.get(GOLD_FIELD)):
+            _set(item, GOLD_FIELD, int(api[GOLD_FIELD]), item_id, item, report, GOLD_FIELD)
 
         description = api.get("description") or ""
         described = parse_stat_block(description)

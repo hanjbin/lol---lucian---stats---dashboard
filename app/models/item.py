@@ -19,15 +19,19 @@ class Item:
     crit_damage_bonus: float = 0.0  # 추가 치명타 피해량 (무한의 대검 패시브 등)
     is_starter: bool = False  # 도란 아이템 같은 시작 아이템 (상대 레벨 추정 시 제외)
     is_boots: bool = False  # 신발 (상대 레벨 추정 시 제외)
+    is_component: bool = False  # 요정의 부적 같은 하위 재료 아이템 (상대 레벨 추정 시 제외)
+    gold: int = 0  # 구매 가격 (Data Dragon gold.total)
+    # % 방어구 관통이 스탯이 아닌 고유 효과에 있는 아이템 (경계, 칠흑의 양날 도끼) -> % 관통 1개 규칙에 포함
+    armor_pen_percent_effect: bool = False
     # 콤보 데미지에 영향을 주는 고유 효과 (services/item_effects.py에서 key로 구현을 찾음)
     passive: Optional[dict] = field(default=None, hash=False, compare=False)
-    # 같은 계열 중 1개만 살 수 있는 아이템 그룹 (예: 주문검 - 삼위일체/정수 약탈자, 최후의 속삭임 - 도미닉/필멸자)
+    # 같은 계열 중 1개만 살 수 있는 아이템 그룹 (예: 주문검 - 삼위일체/정수 약탈자, 최후의 속삭임 - 도미닉/필멸자/세릴다/경계/칠흑)
     unique_group: Optional[str] = None
 
     @property
     def counts_for_level_estimate(self) -> bool:
         # 레벨 추정 매핑은 완성 아이템 기준이라 시작 아이템과 신발은 개수에서 제외
-        return not (self.is_starter or self.is_boots)
+        return not (self.is_starter or self.is_boots or self.is_component)
 
     @staticmethod
     def read_raw(path: Optional[Path] = None) -> dict:
@@ -53,6 +57,9 @@ class Item:
                 crit_damage_bonus=data.get("crit_damage_bonus", 0.0),
                 is_starter=data.get("starter", False),
                 is_boots=data.get("boots", False),
+                is_component=data.get("component", False),
+                gold=data.get("gold", 0),
+                armor_pen_percent_effect=data.get("armor_pen_percent", False),
                 passive=data.get("passive"),
                 unique_group=data.get("unique_group"),
             )
