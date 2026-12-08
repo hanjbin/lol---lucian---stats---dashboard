@@ -1,0 +1,199 @@
+"""처치 시간 시뮬레이션: 상대 체력이 실제로 줄어드는 것을 반영해 목표 체력까지 걸리는 시간을 구한다.
+
+평가 기준 (CLAUDE.md "빌드 비교 규칙")
+- OBJECTIVE_KILL: 끝까지 처치하는 시간 (현재 체력 0 이하)
+- OBJECTIVE_HEALTH_25: 체력 25%까지 깎는 시간 (현재 체력이 최대 체력의 25% 이하)
+
+진행 방식
+- 행동 순서는 기존 DPS 콤보와 같다 (E → 평타 → Q → 평타 → W → 평타, 이후 평타 + 쿨이 돌아온 스킬 즉시 사용).
+  R은 쓰지 않고, R 1회 피해는 따로 계산해 결과(ultimate_damage)에 같이 보여 준다.
+- 탄환 1발(패시브 2연발은 탄환마다)·스킬 1회마다 피해를 상대 체력에 바로 반영한다. 같은 탄환의 아이템/룬 효과는
+  적중 직전 체력으로 계산하므로, 2연발의 두 번째 탄환은 첫 탄환으로 줄어든 체력을 본다.
+- 상대 체력에 따라 달라지는 효과(크라켄, 몰락한 왕의 검, 최후의 일격, 체력차 극복)는 판정 순간의 실제 현재 체력을 본다.
+- 판금 장화/죽음의 무도는 services/target_state.py. 죽음의 무도 저장 피해가 행동 사이에 흘러 들어오다 목표에
+  닿으면 그 정확한 시각을 처치 시간으로 본다.
+- 징수의 총: 루시안의 피해가 들어간 직후 현재 체력이 최대 체력의 5% 이하면 처형.
+- max_time(기본 30초) 안에 목표에 닿지 못하면 reached=False.
+- 치명타는 기댓값으로 계산하므로 처치 시간도 평균적인 경우의 근사치다.
+"""
+from __future__ import annotations
+
+from dataclasses import dataclass, field
+from typing import List, Optional, Tuple
+
+from app.models.item import ItemBuild
+from app.models.rune import RunePage
+from app.models.skill import NO_DAMAGE, ChampionKit
+from app.services.combo_calculator import _ComboSimulator, run_dps_rotation
+from app.services.damage_calculator import CombinedStats
+from app.services.rune_effects import DamageProc
+from app.services.target_state import DefenseProfile, TargetState
+
+OBJECTIVE_KILL = "kill"
+OBJECTIVE_HEALTH_25 = "health_25"
+OBJECTIVE_HEALTH_RATIO = {OBJECTIVE_KILL: 0.0, OBJECTIVE_HEALTH_25: 0.25}
+DEFAULT_MAX_TIME = 30.0
+EXECUTE_ACTION = "징수의 총 (처형)"
+DEATHS_DANCE_ACTION = "죽음의 무도 (저장 피해)"
+
+
+@dataclass(frozen=True)
+class KillTarget:
+    """처치 대상. 방어력/마법 저항력은 관통 적용 전 값, max_health는 아이템 체력 포함."""
+
+    max_health: float
+    armor: float
+    magic_resist: float
+    bonus_health: float = 0.0  # 레벨 기준 체력을 넘는 추가 체력 (거인 학살자)
+    defense: DefenseProfile = field(default_factory=DefenseProfile)
+    name: str = ""
+
+
+@dataclass(frozen=True)
+class KillEvent:
+    time: float
+    action: str
+    damage: float  # 상대 체력에 들어간 피해 (판금 장화 감소 후, 죽음의 무도 저장분 포함)
+    health_after: float  # 반영 직후 실제 현재 체력 (저장 피해 제외)
+
+
+@dataclass(frozen=True)
+class KillResult:
+    objective: str
+    reached: bool
+    time: Optional[float]  # 목표에 닿은 시각 (못 닿으면 None)
+    events: Tuple[KillEvent, ...]
+    remaining_health: float  # 끝난 시점의 실제 현재 체력
+    max_health: float
+    ultimate_damage: float  # R 1회 피해 (상대 체력 100% 기준, 체력에는 반영하지 않음)
+
+    @property
+    def remaining_health_ratio(self) -> float:
+        return max(self.remaining_health, 0.0) / self.max_health
+
+    @property
+    def ultimate_damage_ratio(self) -> float:
+        return self.ultimate_damage / self.max_health
+
+
+class _KillSimulator(_ComboSimulator):
+    def __init__(
+        self,
+        kit: ChampionKit,
+        level: int,
+        stats: CombinedStats,
+        target: KillTarget,
+        rune_page: Optional[RunePage],
+        item_build: Optional[ItemBuild],
+        objective: str,
+    ):
+        self.target = TargetState(target.max_health, target.bonus_health, target.defense)
+        self.stop_health = OBJECTIVE_HEALTH_RATIO[objective] * target.max_health
+        self.reached_at: Optional[float] = None
+        self.kill_events: List[KillEvent] = []
+        super().__init__(
+            kit, level, stats, target.armor, target.magic_resist, target.max_health,
+            rune_page, lambda: self.target.health_ratio, item_build,
+            timed=True, target_bonus_health=target.bonus_health,
+        )
+
+    # --- 시간 진행 ------------------------------------------------------------------
+
+    @property
+    def done(self) -> bool:
+        return self.reached_at is not None
+
+    def _advance(self, t: float) -> bool:
+        """t까지 죽음의 무도 저장 피해를 흘려 넣는다. 그 사이 목표에 닿으면 True."""
+        if self.done:
+            return True
+        before = self.target.current_health
+        crossing = self.target.advance_to(max(t, self.target.time), self.stop_health)
+        if self.target.current_health < before:
+            end = crossing if crossing is not None else self.target.time
+            self.kill_events.append(
+                KillEvent(end, DEATHS_DANCE_ACTION, before - self.target.current_health, self.target.current_health)
+            )
+        if crossing is not None:
+            self.reached_at = crossing
+        return self.done
+
+    def cast(self, key: str, t: float) -> None:
+        if not self._advance(t):
+            super().cast(key, t)
+
+    def attack(self, t: float) -> float:
+        if self._advance(t):
+            return t
+        return super().attack(t)
+
+    # --- 피해 반영 ------------------------------------------------------------------
+
+    def _apply_hits(self, t: float, hits: List[DamageProc]) -> None:
+        if self.done:
+            return
+        amp = self.items.damage_multiplier()  # 거인 학살자
+        for hit in hits:
+            if hit.damage <= 0:
+                continue
+            result = self.target.take_damage(hit.damage * amp, hit.damage_type, hit.is_attack)
+            self.kill_events.append(
+                KillEvent(t, hit.name, result.immediate + result.deferred, self.target.current_health)
+            )
+        threshold = self.items.execute_threshold
+        if threshold is not None:
+            executed = self.target.execute_if_at_or_below(threshold)
+            if executed:
+                self.kill_events.append(KillEvent(t, EXECUTE_ACTION, executed, self.target.current_health))
+        if self.target.current_health <= self.stop_health:
+            self.reached_at = t
+
+
+def ultimate_damage(
+    kit: ChampionKit,
+    level: int,
+    stats: CombinedStats,
+    target: KillTarget,
+    rune_page: Optional[RunePage] = None,
+    item_build: Optional[ItemBuild] = None,
+) -> float:
+    """R 1회의 피해 (상대 체력 100%, 콤보 시작 시점 기준. 룬 증폭·거인 학살자 포함, 판금 장화는 스킬이라 무관).
+
+    처치 시간에는 넣지 않고 참고용으로만 보여 준다. R을 아직 배우지 않았으면 0.
+    """
+    sim = _ComboSimulator(
+        kit, level, stats, target.armor, target.magic_resist, target.max_health,
+        rune_page, 1.0, item_build, timed=True, target_bonus_health=target.bonus_health,
+    )
+    if not sim.is_learned("R") or kit.skills["R"].damage_type == NO_DAMAGE:
+        return 0.0
+    sim.cast("R", 0.0)
+    return sum(e.damage for e in sim.events)
+
+
+def simulate_kill(
+    kit: ChampionKit,
+    level: int,
+    stats: CombinedStats,
+    target: KillTarget,
+    rune_page: Optional[RunePage] = None,
+    item_build: Optional[ItemBuild] = None,
+    objective: str = OBJECTIVE_KILL,
+    max_time: float = DEFAULT_MAX_TIME,
+) -> KillResult:
+    """체력 100%인 target을 objective(처치 / 체력 25%)까지 깎는 데 걸리는 시간."""
+    if objective not in OBJECTIVE_HEALTH_RATIO:
+        raise ValueError(f"알 수 없는 평가 기준: {objective} (가능: {', '.join(OBJECTIVE_HEALTH_RATIO)})")
+    sim = _KillSimulator(kit, level, stats, target, rune_page, item_build, objective)
+    run_dps_rotation(sim, max_time, should_stop=lambda: sim.done)
+    if not sim.done:
+        sim._advance(max_time)  # 마지막 행동 뒤에 남은 저장 피해로 목표에 닿는지 확인
+    return KillResult(
+        objective=objective,
+        reached=sim.done,
+        time=sim.reached_at,
+        events=tuple(sim.kill_events),
+        remaining_health=sim.target.current_health,
+        max_health=target.max_health,
+        ultimate_damage=ultimate_damage(kit, level, stats, target, rune_page, item_build),
+    )

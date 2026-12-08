@@ -177,6 +177,8 @@ def rune_stat_bonus(page: Optional[RunePage], level: int, item_build: ItemBuild)
 class DamageProc:
     name: str
     damage: float  # 저항/증폭 적용 후 최종 피해
+    damage_type: str = PHYSICAL  # 처치 시간 시뮬레이션의 죽음의 무도 판정용 (물리/마법/고정)
+    is_attack: bool = False  # 평타 본 피해·평타의 아이템 추가 피해 (판금 장화 판정용)
 
 
 class RuneCombat:
@@ -232,7 +234,7 @@ class RuneCombat:
             raw = damage_after_resist(raw, self.armor)
         elif damage_type == MAGIC:
             raw = damage_after_resist(raw, self.magic_resist)
-        return DamageProc(self._names[key], raw * self.damage_multiplier(t))
+        return DamageProc(self._names[key], raw * self.damage_multiplier(t), damage_type)
 
     def _start_combat(self, t: float) -> None:
         p = self._p("FirstStrike")
