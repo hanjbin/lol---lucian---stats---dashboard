@@ -145,6 +145,35 @@ def test_jack_of_all_trades_reaches_ten_stacks_with_starter_items_and_boots(tree
     assert bonus.attack_damage == pytest.approx(20 * 0.6)
 
 
+def test_jack_of_all_trades_stacks_stop_at_ten(trees):
+    page = make_page(trees, "Precision", "FleetFootwork", ["Triumph", "LegendAlacrity", "CutDown"],
+                     "Inspiration", ["MagicalFootwear", "JackOfAllTrades"])
+    items = Item.load_all()
+    build = ItemBuild()
+    # 도란의 검, 헤르메스, 무한의 대검, 피바라기, 크라켄, 도미닉 -> 스탯 12종이지만 다재다능은 최대 10스택
+    for item_id in ("1055", "3111", "3031", "3072", "6672", "3036"):
+        build.add(items[item_id])
+
+    bonus = rune_stat_bonus(page, LEVEL, build)
+    assert bonus.ability_haste == pytest.approx(10)
+    assert bonus.attack_damage == pytest.approx(20 * 0.6)
+
+
+def test_faerie_charm_completes_ten_stacks(trees):
+    page = make_page(trees, "Precision", "FleetFootwork", ["Triumph", "LegendAlacrity", "CutDown"],
+                     "Inspiration", ["MagicalFootwear", "JackOfAllTrades"])
+    items = Item.load_all()
+    build = ItemBuild()
+    for item_id in ("3111", "3031", "3072", "6672"):  # 9종
+        build.add(items[item_id])
+    assert rune_stat_bonus(page, LEVEL, build).ability_haste == pytest.approx(9)
+
+    build.add(items["1004"])  # 요정의 부적: 기본 마나 재생 -> 10종
+    bonus = rune_stat_bonus(page, LEVEL, build)
+    assert bonus.ability_haste == pytest.approx(10)
+    assert bonus.attack_damage == pytest.approx(20 * 0.6)
+
+
 def test_ionian_boots_ability_haste_reaches_combined_stats():
     build = ItemBuild()
     build.add(Item.load_all()["3158"])

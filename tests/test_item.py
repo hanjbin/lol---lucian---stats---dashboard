@@ -115,3 +115,22 @@ def test_faerie_charm_is_a_component_with_one_stat():
     assert charm.stats == {"PercentBaseMPRegenMod": 0.5}
     assert charm.is_component
     assert not charm.counts_for_level_estimate
+
+
+@pytest.mark.parametrize("pair", [("3036", "6694"), ("3302", "3071"), ("3033", "3302")])
+def test_item_build_rejects_second_last_whisper_or_armor_pen_item(pair):
+    items = Item.load_all()
+    build = ItemBuild()
+    build.add(items[pair[0]])
+    with pytest.raises(ValueError, match="최후의 속삭임"):
+        build.add(items[pair[1]])
+    assert [item.id for item in build.items] == [pair[0]]
+
+
+def test_item_build_slot_limit_message():
+    items = Item.load_all()
+    build = ItemBuild()
+    for item_id in ("1055", "3006", "3031", "6672", "3072", "3036"):
+        build.add(items[item_id])
+    with pytest.raises(ValueError, match="최대 6개"):
+        build.add(items["1004"])

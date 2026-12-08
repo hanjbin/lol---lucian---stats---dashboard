@@ -197,7 +197,7 @@ for name in selected_item_names:
     try:
         item_build.add(item_by_name[name])
     except ValueError as e:
-        # 같은 계열 고유 아이템(주문검, 최후의 속삭임)은 게임에서도 1개만 살 수 있음 -> 나중에 고른 것 제외
+        # 아이템 규칙(같은 계열 1개, % 방어구 관통 1개) 위반 -> 나중에 고른 것 제외 (services/item_rules.py)
         st.warning(f"{e} '{name}'은(는) 계산에서 제외합니다.")
 
 champion_stats = champion.stats_at_level(level)

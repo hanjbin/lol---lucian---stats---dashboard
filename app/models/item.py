@@ -97,15 +97,12 @@ class ItemBuild:
     items: List[Item] = field(default_factory=list)
 
     def add(self, item: Item) -> None:
-        if len(self.items) >= MAX_ITEM_SLOTS:
-            raise ValueError(f"아이템은 최대 {MAX_ITEM_SLOTS}개까지 장착할 수 있습니다.")
-        if item.unique_group:
-            for owned in self.items:
-                if owned.unique_group == item.unique_group:
-                    raise ValueError(
-                        f"{owned.name}와(과) {item.name}은(는) 같은 계열({item.unique_group}) 아이템이라 "
-                        "하나만 장착할 수 있습니다."
-                    )
+        """규칙(인벤 6칸, 같은 계열 1개, % 방어구 관통 1개)을 어기면 ValueError (services/item_rules.py)."""
+        from app.services.item_rules import can_add  # item_rules가 이 모듈을 import하므로 순환 방지
+
+        violation = can_add(self.items, item)
+        if violation:
+            raise ValueError(violation.message)
         self.items.append(item)
 
     def total_stats(self) -> Dict[str, float]:
