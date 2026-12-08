@@ -89,7 +89,7 @@
 from __future__ import annotations
 
 from dataclasses import dataclass
-from typing import TYPE_CHECKING, Dict, List, Optional, Sequence
+from typing import TYPE_CHECKING, Callable, Dict, List, Optional, Sequence, Union
 
 from app.models._common import MAX_LEVEL, MIN_LEVEL
 from app.models.item import ItemBuild
@@ -105,6 +105,14 @@ ADAPTIVE_FORCE_TO_AD = 0.6
 PHYSICAL = "physical"
 MAGIC = "magic"
 TRUE_DAMAGE = "true"
+
+
+# 상대 현재 체력 비율: 고정값(기존 콤보 계산, UI 입력) 또는 매 적중 시점의 값을 돌려주는 함수(처치 시간 시뮬레이션)
+HealthRatio = Union[float, Callable[[], float]]
+
+
+def read_health_ratio(source: HealthRatio) -> float:
+    return source() if callable(source) else source
 
 
 def level_scaled(value_range: Sequence[float], level: int, flat_until_level: int = MIN_LEVEL) -> float:
@@ -185,13 +193,13 @@ class RuneCombat:
         stats: "CombinedStats",
         armor: float,
         magic_resist: float,
-        target_health_ratio: float = 1.0,
+        target_health_ratio: HealthRatio = 1.0,
     ):
         self.level = level
         self.stats = stats
         self.armor = armor
         self.magic_resist = magic_resist
-        self.target_health_ratio = target_health_ratio
+        self._target_health_ratio = target_health_ratio
         self._params: Dict[str, dict] = {r.key: r.params for r in page.runes} if page else {}
         self._names: Dict[str, str] = {r.key: r.name for r in page.runes} if page else {}
 
@@ -207,6 +215,11 @@ class RuneCombat:
         self._first_strike_until: Optional[float] = None
 
     # --- 내부 유틸 ------------------------------------------------------------------
+
+    @property
+    def target_health_ratio(self) -> float:
+        """상대 현재 체력 비율. 처치 시간 시뮬레이션에서는 판정 순간의 실제 현재 체력 (최후의 일격, 체력차 극복)."""
+        return read_health_ratio(self._target_health_ratio)
 
     def _p(self, key: str) -> Optional[dict]:
         return self._params.get(key)

@@ -278,3 +278,20 @@ def test_sorcery_comet_scorch_and_axiom(trees, kit, opponent, armor_factor, mr_f
     assert _event(result, "주문 작열").damage == pytest.approx(40 * mr_factor)
     assert _event(result, "R").damage == pytest.approx(_event(base, "R").damage * 1.12)
     assert _event(result, "Q").damage == pytest.approx(_event(base, "Q").damage)
+
+
+def test_coup_de_grace_and_cut_down_read_live_health(trees):
+    # 16.23.1 설명: 최후의 일격 = 체력 40% 미만 8%, 체력차 극복 = 체력 60% 초과 8%
+    from app.services.rune_effects import RuneCombat
+
+    stats = CombinedStats(attack_damage=100, bonus_attack_damage=0, attack_speed=1, crit_chance=0,
+                          life_steal_percent=0, ability_haste=0)
+    health = {"ratio": 1.0}
+    for rune, above, below in (("CutDown", 1.08, 1.0), ("CoupDeGrace", 1.0, 1.08)):
+        page = make_page(trees, "Precision", "PressTheAttack", ["Triumph", "LegendHaste", rune],
+                         "Inspiration", ["MagicalFootwear", "BiscuitDelivery"])
+        combat = RuneCombat(page, LEVEL, stats, 50, 30, lambda: health["ratio"])
+        health["ratio"] = 0.7
+        assert combat.damage_multiplier(0.0) == pytest.approx(above)
+        health["ratio"] = 0.3
+        assert combat.damage_multiplier(0.0) == pytest.approx(below)

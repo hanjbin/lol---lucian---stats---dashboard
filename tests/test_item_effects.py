@@ -348,3 +348,38 @@ def test_combine_stats_applies_item_passive_stats():
     assert stats.ability_haste == pytest.approx(5 + 0.1 * (65 + 45 + 12))
     assert stats.basic_ability_haste == 25
     assert stats.max_health == pytest.approx(lucian.hp + 450)
+
+
+# --- 상대 현재 체력 실시간 반영 (처치 시간 시뮬레이션용) ------------------------------------------
+
+class _Health:
+    """테스트용 상대 체력: 값을 바꾸면 다음 판정부터 바로 반영된다."""
+
+    def __init__(self, ratio):
+        self.ratio = ratio
+
+    def __call__(self):
+        return self.ratio
+
+
+def test_kraken_reads_missing_health_at_the_moment_it_procs():
+    health = _Health(1.0)
+    combat = ItemCombat(_build("6672"), LEVEL, _stats(), health, 2000.0)
+    combat.on_attack_hit(0.0)
+    combat.on_attack_hit(0.1)
+    health.ratio = 0.2  # 3번째 적중 직전에 체력 20%
+    (proc,) = combat.on_attack_hit(0.2)
+    assert proc.raw_damage == pytest.approx(160 * (1 + 0.75 * 0.8))
+
+
+def test_ruined_king_reads_current_health_on_each_shot():
+    health = _Health(1.0)
+    combat = ItemCombat(_build("3153"), LEVEL, _stats(), health, 2000.0)
+    assert combat.on_attack_hit(0.0)[0].raw_damage == pytest.approx(0.06 * 2000)
+    health.ratio = 0.5
+    assert combat.on_attack_hit(0.0)[0].raw_damage == pytest.approx(0.06 * 1000)
+
+
+def test_execute_threshold_is_exposed_for_the_simulator():
+    assert ItemCombat(_build("6676"), LEVEL, _stats(), 1.0, 2000.0).execute_threshold == 0.05
+    assert ItemCombat(_build("3031"), LEVEL, _stats(), 1.0, 2000.0).execute_threshold is None

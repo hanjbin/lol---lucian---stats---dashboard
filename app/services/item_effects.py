@@ -15,7 +15,8 @@
 - 도미닉 경의 인사: 방어구 관통 35%(스탯, damage_calculator에서 반영) + 거인 학살자: 대상의 추가 체력
   100당 피해량 1% 증가(최대 15%). 상대 아이템을 모델링하지 않으므로 추가 체력은 UI 입력값 사용(기본 0).
 - 필멸자의 운명: 방어구 관통 30%(스탯). 치유 감소는 데미지와 무관.
-- 징수의 총: 물리 관통력 10(스탯) + 처형: 콤보 후 대상 체력이 최대 체력의 5% 미만으로 남으면 남은 체력만큼 처형 피해.
+- 징수의 총: 물리 관통력 10(스탯) + 처형: 대상 체력이 최대 체력의 5% 이하로 남으면 남은 체력만큼 처형 피해
+  (CLAUDE.md "5% 이하". 기존 콤보는 콤보 후 1회, 처치 시간 시뮬레이션은 피해마다 판정).
 - 스톰레이저 / 래피드파이어 대포 (충전): 충전 상태의 다음 기본 공격에 추가 마법 피해 100 / 40.
   교전 전 이동으로 이미 완전 충전되어 있다고 보고 콤보 첫 공격에 1회만 적용 (콤보 중 재충전은 미반영).
 - 나보리 신속검 (초월): 기본 공격 시 기본 스킬(Q/W/E)의 남은 재사용 대기시간 15% 감소 (평타 1회당 1번,
@@ -56,7 +57,7 @@ from dataclasses import dataclass
 from typing import TYPE_CHECKING, Dict, List, Optional
 
 from app.models.item import ItemBuild
-from app.services.rune_effects import ADAPTIVE_FORCE_TO_AD, level_scaled
+from app.services.rune_effects import ADAPTIVE_FORCE_TO_AD, HealthRatio, level_scaled, read_health_ratio
 
 if TYPE_CHECKING:
     from app.services.damage_calculator import CombinedStats
@@ -131,13 +132,13 @@ class ItemCombat:
         item_build: Optional[ItemBuild],
         level: int,
         stats: "CombinedStats",
-        target_health_ratio: float,
+        target_health_ratio: HealthRatio,
         target_max_health: float,
         target_bonus_health: float = 0.0,
     ):
         self.level = level
         self.stats = stats
-        self.target_health_ratio = target_health_ratio
+        self._target_health_ratio = target_health_ratio
         self.target_max_health = target_max_health
         self.target_bonus_health = target_bonus_health
         self._passives: Dict[str, dict] = {}
@@ -157,6 +158,17 @@ class ItemCombat:
         self._barrage_ready_at = float("-inf")
         self._focused_will_stacks = 0
         self._focused_will_until: Optional[float] = None
+
+    @property
+    def target_health_ratio(self) -> float:
+        """상대 현재 체력 비율. 처치 시간 시뮬레이션에서는 적중 순간의 실제 현재 체력 (크라켄, 몰락한 왕의 검)."""
+        return read_health_ratio(self._target_health_ratio)
+
+    @property
+    def execute_threshold(self) -> Optional[float]:
+        """징수의 총 처형 기준 (최대 체력 대비 비율, 이 값 이하면 처형). 없으면 None."""
+        p = self._passives.get("Execute")
+        return p["health_threshold"] if p else None
 
     @property
     def _base_attack_damage(self) -> float:
@@ -240,12 +252,12 @@ class ItemCombat:
         return self.stats.expected_crit_factor, 0.0, None
 
     def execute_damage(self, total_damage: float) -> float:
-        """징수의 총 처형: 콤보 후 남은 체력이 최대 체력의 일정 비율 미만이면 남은 체력만큼 추가 피해."""
+        """징수의 총 처형: 콤보 후 남은 체력이 최대 체력의 일정 비율 이하면 남은 체력만큼 추가 피해 (기존 콤보 계산용)."""
         p = self._passives.get("Execute")
         if not p:
             return 0.0
         remaining = self.target_health_ratio * self.target_max_health - total_damage
-        if 0 < remaining < p["health_threshold"] * self.target_max_health:
+        if 0 < remaining <= p["health_threshold"] * self.target_max_health:
             return remaining
         return 0.0
 
