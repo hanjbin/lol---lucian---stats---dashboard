@@ -107,10 +107,15 @@ MAGIC = "magic"
 TRUE_DAMAGE = "true"
 
 
-def level_scaled(value_range: Sequence[float], level: int) -> float:
-    """[레벨1 값, 레벨18 값]을 레벨에 따라 선형 보간."""
+def level_scaled(value_range: Sequence[float], level: int, flat_until_level: int = MIN_LEVEL) -> float:
+    """[레벨1 값, 레벨18 값]을 레벨에 따라 선형 보간.
+
+    flat_until_level을 주면 그 레벨까지는 레벨1 값으로 고정되고, 이후 18레벨까지 선형 증가한다
+    (위키 표기 "levels=1;9 to 18": 1~8레벨 고정, 9~18레벨 증가 -> flat_until_level=8).
+    """
     low, high = value_range
-    return low + (high - low) * (level - MIN_LEVEL) / (MAX_LEVEL - MIN_LEVEL)
+    progress = max(0, level - flat_until_level) / (MAX_LEVEL - flat_until_level)
+    return low + (high - low) * progress
 
 
 # ---------------------------------------------------------------------------------------

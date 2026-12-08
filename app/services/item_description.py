@@ -4,7 +4,7 @@ Data Dragon item.json의 stats에는 공격력/공격속도/치명타 확률 같
 치명타 피해량, 방어구 관통, 물리 관통력, 스킬 가속, 고유 효과 수치는 설명 문장에만 적혀 있다.
 그래서 en_US 설명을 읽어 이 숫자들도 패치에 맞춰 갱신한다.
 
-설명 형식 (Data Dragon 16.21.1 en_US 실제 데이터, tests/fixtures 참고):
+설명 형식 (Data Dragon 16.23.1 en_US 실제 데이터, tests/fixtures 참고):
   <mainText><stats><attention>75</attention> Attack Damage<br><attention>30%</attention> Critical Strike Damage</stats>
   <br><br><passive>Giant Slayer</passive><br>Deal up to 15% bonus damage ... at 1500 bonus Health.</mainText>
 

@@ -1,4 +1,4 @@
-"""설명(description) 파싱 테스트. 사용자 PC에서 받은 실제 Data Dragon 16.21.1 en_US 설명(tests/fixtures)을 사용."""
+"""설명(description) 파싱 테스트. 사용자 PC에서 받은 실제 Data Dragon 16.23.1 en_US 설명(tests/fixtures)을 사용."""
 import json
 from pathlib import Path
 
@@ -8,7 +8,7 @@ from app.models.item import Item
 from app.services.data_dragon import merge_item_data
 from app.services.item_description import parse_passive, parse_stat_block
 
-FIXTURE = Path(__file__).parent / "fixtures" / "ddragon_16.21.1_descriptions.json"
+FIXTURE = Path(__file__).parent / "fixtures" / "ddragon_16.23.1_descriptions.json"
 
 
 @pytest.fixture
@@ -32,8 +32,8 @@ def test_stat_block_reads_stats_that_are_only_in_the_description(descriptions):
     assert parse_stat_block(descriptions["3006"])["FlatMovementSpeedMod"] == 45
 
 
-def test_every_local_stat_matches_the_real_16_21_1_description(descriptions):
-    # 로컬 data/items.json이 16.21.1 설명과 완전히 같아야 함 (API가 안 될 때도 최신 패치 값)
+def test_every_local_stat_matches_the_real_16_23_1_description(descriptions):
+    # 로컬 data/items.json이 16.23.1 설명과 완전히 같아야 함 (API가 안 될 때도 최신 패치 값)
     for item_id, item in Item.read_raw()["data"].items():
         parsed = parse_stat_block(descriptions[item_id])
         local = dict(item["stats"])
@@ -64,9 +64,9 @@ def test_passives_without_numbers_in_the_description_are_not_parsed(descriptions
     assert parse_passive(key, descriptions[item_id]) is None
 
 
-def test_real_16_21_1_data_changes_nothing_and_reports_passive_sources(descriptions):
+def test_real_16_23_1_data_changes_nothing_and_reports_passive_sources(descriptions):
     local = Item.read_raw()
-    merged, report = merge_item_data(local, _api(descriptions), "16.21.1")
+    merged, report = merge_item_data(local, _api(descriptions), "16.23.1")
 
     assert report.changes == []
     assert merged["data"] == local["data"]

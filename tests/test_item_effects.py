@@ -6,6 +6,7 @@ from app.models.rune import RuneTree
 from app.models.skill import ChampionKit
 from app.services.combo_calculator import burst_combo, dps_combo
 from app.services.damage_calculator import CombinedStats
+from app.services.rune_effects import level_scaled
 from tests.test_rune import make_page
 
 LEVEL = 18
@@ -66,8 +67,8 @@ def test_kraken_slayer_procs_every_third_shot(kit, opponent, armor_factor):
 
     # 탄환: t0(2발) t1(2발) t2(2발) t3(1발) t4(1발) -> 3번째(t1), 6번째(t2) 탄환에서 발동
     assert _procs(result, "크라켄 학살자") == [
-        (1.0, pytest.approx(168 * armor_factor)),
-        (2.0, pytest.approx(168 * armor_factor)),
+        (1.0, pytest.approx(160 * armor_factor)),
+        (2.0, pytest.approx(160 * armor_factor)),
     ]
 
 
@@ -77,7 +78,7 @@ def test_kraken_slayer_scales_with_target_missing_health(kit, opponent, armor_fa
     )
     # 잃은 체력 80% -> 0.75 × 0.8 = 60% 증가
     damage = _procs(result, "크라켄 학살자")[0][1]
-    assert damage == pytest.approx(168 * 1.6 * armor_factor)
+    assert damage == pytest.approx(160 * 1.6 * armor_factor)
 
 
 def test_spellblade_triggers_after_skill_with_cooldown(kit, opponent, armor_factor):
@@ -112,8 +113,8 @@ def test_item_procs_are_amplified_by_press_the_attack_after_it_procs(kit, oppone
 
     # 크라켄(t1)은 집중 공격과 같은 탄환에서 발동 -> 집중 공격 발동 전이라 증폭 없음, t2는 8% 증폭
     assert _procs(result, "크라켄 학살자") == [
-        (1.0, pytest.approx(168 * armor_factor)),
-        (2.0, pytest.approx(168 * 1.08 * armor_factor)),
+        (1.0, pytest.approx(160 * armor_factor)),
+        (2.0, pytest.approx(160 * 1.08 * armor_factor)),
     ]
 
 
@@ -231,3 +232,10 @@ def test_collector_executes_when_target_left_below_five_percent(kit, opponent):
 def test_collector_does_not_execute_healthy_target(kit, opponent):
     result = burst_combo(kit, LEVEL, _stats(), opponent, LEVEL, item_build=_build("6676"))
     assert _procs(result, "징수의 총 (처형)") == []
+
+
+@pytest.mark.parametrize("level, expected", [(1, 120), (8, 120), (9, 124), (13, 140), (18, 160)])
+def test_kraken_damage_is_flat_until_level_8_then_linear(level, expected):
+    # LoL 위키 V26.23: 원거리 0.8 × (150, 레벨 9~18에 레벨당 +5) -> 1~8레벨 120, 18레벨 160
+    p = Item.load_all()["6672"].passive
+    assert level_scaled(p["damage"], level, p["damage_flat_until_level"]) == pytest.approx(expected)

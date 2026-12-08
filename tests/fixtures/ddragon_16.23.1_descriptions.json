@@ -1,5 +1,5 @@
 {
- "version": "16.21.1",
+ "version": "16.23.1",
  "data": {
   "3031": {
    "name": "Infinity Edge",
@@ -75,7 +75,7 @@
   },
   "1086": {
    "name": "Doran's Bow",
-   "description": "<mainText><stats><attention>8</attention> Attack Damage<br><attention>15%</attention> Attack Speed<br><attention>1.5%</attention> Omnivamp</stats><br><br></mainText>"
+   "description": "<mainText><stats><attention>7</attention> Attack Damage<br><attention>15%</attention> Attack Speed<br><attention>1.5%</attention> Omnivamp</stats><br><br></mainText>"
   },
   "3006": {
    "name": "Berserker's Greaves",

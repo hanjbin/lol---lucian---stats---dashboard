@@ -3,7 +3,8 @@
 구현한 효과 (수치는 data/items.json의 passive. Data Dragon 설명에 숫자가 있는 효과는 API 연결 시 최신 값으로 갱신,
 없는 효과는 League of Legends 위키 기준 원거리 수치):
 - 크라켄 학살자 (끌어내리기): 기본 공격 적중 시 스택(4초 유지, 최대 2). 2스택에서 다음 기본 공격이
-  스택을 모두 소모해 120~168(레벨 비례) 추가 물리 피해 -> 3번째 적중마다 발동.
+  스택을 모두 소모해 추가 물리 피해 -> 3번째 적중마다 발동. 원거리 120(1~8레벨), 9레벨부터 +4씩 18레벨 160
+  (LoL 위키 Module:ItemData/data, V26.23 편집본 기준).
   대상의 잃은 체력에 비례해 0~75% 증가 (잃은 체력 비율에 선형 비례한다고 가정, UI의 "상대 현재 체력" 사용).
 - 삼위일체 (주문검): 스킬 사용 후 10초 안의 다음 기본 공격에 기본 공격력의 200% 추가 물리 피해.
   재사용 대기시간 1.5초 (강화 공격 후 시작). 대기시간 중 사용한 스킬은 주문검을 충전하지 않는다고 가정.
@@ -180,7 +181,8 @@ class ItemCombat:
             self._kraken_last_hit = t
             if self._kraken_stacks == p["attacks_required"] - 1:
                 missing_health = 1 - self.target_health_ratio
-                damage = level_scaled(p["damage"], self.level) * (
+                flat_until = p.get("damage_flat_until_level", 1)
+                damage = level_scaled(p["damage"], self.level, flat_until) * (
                     1 + p["missing_health_amp"] * missing_health
                 )
                 procs.append(ItemProc(p["name"], damage))

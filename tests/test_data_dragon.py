@@ -102,7 +102,7 @@ def test_load_items_uses_api_values_when_available():
 
     assert result.source == "api"
     assert result.version == NEW_VERSION
-    assert result.local_version == "16.21.1"
+    assert result.local_version == "16.23.1"
     assert result.items["3031"].attack_damage == 80.0
     assert result.items["3031"].crit_damage_bonus == 0.3  # 로컬 전용 필드 유지
     assert result.items["1055"].is_starter  # 도란의 검 구분 유지

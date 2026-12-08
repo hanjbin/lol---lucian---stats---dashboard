@@ -78,7 +78,7 @@ def test_infinity_edge_crit_damage_bonus_does_not_stack():
 
 
 def test_every_item_has_local_gold():
-    # Data Dragon 16.21.1 gold.total. API를 못 받아도 골드 보정에 쓸 수 있도록 로컬에 저장
+    # Data Dragon 16.23.1 gold.total. API를 못 받아도 골드 보정에 쓸 수 있도록 로컬에 저장
     items = Item.load_all()
     assert all(item.gold > 0 for item in items.values())
     assert items["3031"].gold == 3500  # 무한의 대검
