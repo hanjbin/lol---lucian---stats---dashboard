@@ -1,6 +1,6 @@
 from .champion import Champion, ChampionBaseStats, ChampionStatsAtLevel
 from .item import Item, ItemBuild
-from .opponent import Opponent, estimate_level_from_item_count
+from .opponent import Opponent, OpponentType, estimate_level_from_item_count
 from .rune import Rune, RunePage, RuneTree
 from .skill import ChampionKit, Skill
 
@@ -12,6 +12,7 @@ __all__ = [
     "Item",
     "ItemBuild",
     "Opponent",
+    "OpponentType",
     "Rune",
     "RunePage",
     "RuneTree",

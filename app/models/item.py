@@ -28,6 +28,7 @@ class Item:
     # 같은 계열 중 1개만 살 수 있는 아이템 그룹 (예: 주문검 - 삼위일체/정수 약탈자, 최후의 속삭임 - 도미닉/필멸자/세릴다/경계/칠흑)
     unique_group: Optional[str] = None
     upgrade_of: Optional[str] = None  # 신발 강화(건메탈 군화 등)의 강화 전 신발 id. 강화 비용은 0으로 본다
+    opponent_only: bool = False  # 상대 유형에만 쓰는 방어 아이템 (루시안 빌드 후보/화면 목록에서 제외)
 
     @property
     def counts_for_level_estimate(self) -> bool:
@@ -64,6 +65,7 @@ class Item:
                 passive=data.get("passive"),
                 unique_group=data.get("unique_group"),
                 upgrade_of=data.get("upgrade_of"),
+                opponent_only=data.get("opponent_only", False),
             )
         return items
 

@@ -1,0 +1,78 @@
+{
+  "_comment": "처치 시간 시뮬레이션의 상대 유형 4종. 기본 스탯은 대표 챔피언의 Data Dragon 16.23.1 champion json 값 (LoL 위키 Module:ChampionData/data 2026-11-28 편집본과 일치 확인). 아이템은 data/items.json id. 신발은 1코어부터 항상 있고, 코어는 루시안 코어 수만큼 앞에서부터 가진다. 상대 레벨은 코어 수로 추정 (app/models/opponent.py estimate_level_from_item_count). 스테락 보호막 같은 생존 효과는 무시.",
+  "version": "16.23.1",
+  "types": [
+    {
+      "id": "squishy",
+      "name": "물몸",
+      "champion": "징크스",
+      "is_ranged": true,
+      "health": 610.0,
+      "health_per_level": 105.0,
+      "armor": 26.0,
+      "armor_per_level": 4.2,
+      "magic_resist": 33.0,
+      "magic_resist_per_level": 1.1,
+      "boots": "3006",
+      "cores": [
+        "6672",
+        "3031",
+        "3036"
+      ]
+    },
+    {
+      "id": "bruiser",
+      "name": "브루저",
+      "champion": "다리우스",
+      "is_ranged": false,
+      "health": 652.0,
+      "health_per_level": 114.0,
+      "armor": 37.0,
+      "armor_per_level": 5.2,
+      "magic_resist": 32.0,
+      "magic_resist_per_level": 2.05,
+      "boots": "3111",
+      "cores": [
+        "6610",
+        "3053",
+        "3742"
+      ]
+    },
+    {
+      "id": "tank",
+      "name": "탱커",
+      "champion": "오른",
+      "is_ranged": false,
+      "health": 660.0,
+      "health_per_level": 109.0,
+      "armor": 33.0,
+      "armor_per_level": 5.2,
+      "magic_resist": 32.0,
+      "magic_resist_per_level": 2.05,
+      "boots": "3047",
+      "cores": [
+        "3068",
+        "3075",
+        "3143"
+      ]
+    },
+    {
+      "id": "meta_bruiser",
+      "name": "메타 브루저",
+      "champion": "다리우스",
+      "is_ranged": false,
+      "health": 652.0,
+      "health_per_level": 114.0,
+      "armor": 37.0,
+      "armor_per_level": 5.2,
+      "magic_resist": 32.0,
+      "magic_resist_per_level": 2.05,
+      "boots": "3047",
+      "cores": [
+        "3053",
+        "6610",
+        "6333"
+      ]
+    }
+  ]
+}

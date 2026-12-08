@@ -106,7 +106,7 @@ with st.sidebar:
     st.header("루시안 설정")
     level = st.slider("레벨", MIN_LEVEL, MAX_LEVEL, 11)
 
-    item_names = [item.name for item in items.values()]
+    item_names = [item.name for item in items.values() if not item.opponent_only]
     selected_item_names = st.multiselect(
         f"아이템 (최대 {MAX_ITEM_SLOTS}개)", item_names, max_selections=MAX_ITEM_SLOTS
     )

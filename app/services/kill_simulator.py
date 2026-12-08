@@ -19,9 +19,10 @@
 from __future__ import annotations
 
 from dataclasses import dataclass, field
-from typing import List, Optional, Tuple
+from typing import Dict, List, Optional, Tuple
 
-from app.models.item import ItemBuild
+from app.models.item import Item, ItemBuild
+from app.models.opponent import OpponentType
 from app.models.rune import RunePage
 from app.models.skill import NO_DAMAGE, ChampionKit
 from app.services.combo_calculator import _ComboSimulator, run_dps_rotation
@@ -47,6 +48,25 @@ class KillTarget:
     bonus_health: float = 0.0  # 레벨 기준 체력을 넘는 추가 체력 (거인 학살자)
     defense: DefenseProfile = field(default_factory=DefenseProfile)
     name: str = ""
+
+    @classmethod
+    def from_opponent_type(
+        cls, opponent_type: OpponentType, core_count: int, items: Dict[str, Item]
+    ) -> "KillTarget":
+        """루시안 core_count코어 시점의 상대: 코어 수로 추정한 레벨의 기본 스탯 + 신발/코어 아이템 스탯과 피해 감소 효과."""
+        owned = [items[item_id] for item_id in opponent_type.item_ids_at(core_count)]
+        level = opponent_type.level_at(core_count)
+        bonus_health = sum(item.stats.get("FlatHPPoolMod", 0.0) for item in owned)
+        base = opponent_type.base
+        return cls(
+            max_health=base.health_at_level(level) + bonus_health,
+            armor=base.armor_at_level(level) + sum(item.stats.get("FlatArmorMod", 0.0) for item in owned),
+            magic_resist=base.magic_resist_at_level(level)
+            + sum(item.stats.get("FlatSpellBlockMod", 0.0) for item in owned),
+            bonus_health=bonus_health,
+            defense=DefenseProfile.from_items(owned, opponent_type.is_ranged),
+            name=f"{opponent_type.name} ({core_count}코어, 레벨 {level})",
+        )
 
 
 @dataclass(frozen=True)
