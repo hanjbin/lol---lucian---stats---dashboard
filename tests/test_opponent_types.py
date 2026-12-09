@@ -73,7 +73,8 @@ def test_defense_profiles(types, items):
 
 def test_opponent_only_items_are_hidden_from_lucian(items):
     hidden = {item.name for item in items.values() if item.opponent_only}
-    assert hidden == {"스테락의 도전", "갈라진 하늘", "망자의 갑옷", "태양불꽃 방패", "가시 갑옷", "란두인의 예언"}
+    assert hidden == {"스테락의 도전", "갈라진 하늘", "망자의 갑옷", "태양불꽃 방패", "가시 갑옷", "란두인의 예언",
+                      "얼어붙은 심장", "강철심장", "워모그의 갑옷", "해신 작쇼", "끝없는 절망"}
     assert items["3053"].unique_group == "Lifeline"
 
 

@@ -37,6 +37,7 @@ from app.services.damage_calculator import combine_stats
 from app.services.gold_correction import gold_correction_ad, total_gold
 from app.services.item_rules import FAERIE_CHARM_ID, check_build, should_add_faerie_charm
 from app.services.kill_simulator import DEFAULT_MAX_TIME, KillTarget, simulate_kill_times
+from app.services.rune_pages import effective_key
 
 STAGES = (1, 2, 3)
 LUCIAN_LEVEL_BY_STAGE = {1: 9, 2: 11, 3: 13}
@@ -51,6 +52,26 @@ class BuildPlan:
     boots: str
     cores: Tuple[str, ...]
     name: str = ""
+
+
+@dataclass(frozen=True)
+class OpponentSpec:
+    """상대 1명: 유형 + 가중치 + 게임 중 산 방어 아이템.
+
+    extra_items는 extra_from_stage(루시안 코어 단계)부터 이후 모든 단계에 추가된다. 상대 레벨은 그대로.
+    weight가 None이면 상대 구성 전체에서 같은 비율로 나눈다 (agent 쪽에서 처리).
+    """
+
+    type_id: str
+    weight: Optional[float] = None
+    extra_items: Tuple[str, ...] = ()
+    extra_from_stage: int = 1
+
+    def extras_at(self, stage: int) -> Tuple[str, ...]:
+        return tuple(sorted(self.extra_items)) if stage >= self.extra_from_stage else ()
+
+    def target_key(self, stage: int) -> Tuple:
+        return (self.type_id, self.extras_at(stage))
 
 
 @dataclass(frozen=True)
@@ -104,18 +125,16 @@ class BuildEvaluation:
         return next(s for s in self.stages if s.stage == n)
 
 
-def _page_key(page: Optional[RunePage]) -> Tuple:
-    if page is None:
-        return ()
-    return (page.primary_tree.key, page.secondary_tree.key, *(r.key for r in page.runes))
-
-
 def _has_jack_of_all_trades(page: Optional[RunePage]) -> bool:
     return page is not None and page.get(JACK_OF_ALL_TRADES) is not None
 
 
 class EvaluationContext:
-    """평가에 필요한 데이터를 한 번만 불러 두고 결과를 캐시한다. 에이전트는 하나를 만들어 계속 재사용."""
+    """평가에 필요한 데이터를 한 번만 불러 두고 결과를 캐시한다. 에이전트는 하나를 만들어 계속 재사용.
+
+    캐시 키는 (단계, 아이템 구성(순서 무관), 실질 룬 페이지, 상대 구성) 이다. 딜과 무관한 룬만 다른 페이지와,
+    관찰이 바뀌어도(다시 계획) 그대로인 상대의 결과는 재사용된다.
+    """
 
     def __init__(
         self,
@@ -130,16 +149,30 @@ class EvaluationContext:
         self.champion = champion or Champion.load()
         self.opponent_types = opponent_types if opponent_types is not None else OpponentType.load_all()
         self.max_time = max_time
+        self._targets: Dict[Tuple, KillTarget] = {}
         self.targets: Dict[Tuple[str, int], KillTarget] = {
-            (type_id, stage): KillTarget.from_opponent_type(opponent_type, stage, self.items)
-            for type_id, opponent_type in self.opponent_types.items()
+            (type_id, stage): self.target(OpponentSpec(type_id), stage)
+            for type_id in self.opponent_types
             for stage in STAGES
         }
         self._upgrades = {item.upgrade_of: item.id for item in self.items.values() if item.upgrade_of}
         self._reference_costs: Dict[int, int] = {}
         self._cache: Dict[Tuple, MatchupResult] = {}
+        self._stats: Dict[Tuple, Tuple] = {}
         self.cache_hits = 0
         self.cache_misses = 0
+
+    def default_opponents(self) -> Tuple[OpponentSpec, ...]:
+        """상대 유형 4종 기본 구성 (추가 아이템 없음)."""
+        return tuple(OpponentSpec(type_id) for type_id in self.opponent_types)
+
+    def target(self, spec: OpponentSpec, stage: int) -> KillTarget:
+        key = (stage, *spec.target_key(stage))
+        if key not in self._targets:
+            self._targets[key] = KillTarget.from_opponent_type(
+                self.opponent_types[spec.type_id], stage, self.items, spec.extras_at(stage)
+            )
+        return self._targets[key]
 
     # --- 후보 ----------------------------------------------------------------------
 
@@ -164,9 +197,14 @@ class EvaluationContext:
 
     def stage_items(self, plan: BuildPlan, stage: int, rune_page: Optional[RunePage]) -> List[Item]:
         """도란의 검 + 신발 + 코어 n개 (+ 조건이 맞으면 요정의 부적)."""
+        return self.stage_owned(plan.boots, plan.cores[:stage], stage, rune_page)
+
+    def stage_owned(
+        self, boots: str, cores: Sequence[str], stage: int, rune_page: Optional[RunePage]
+    ) -> List[Item]:
+        """단계 아이템 구성 (cores는 그 단계까지의 코어, 순서 무관)."""
         return self._with_faerie_charm(
-            [self.items[DORANS_BLADE_ID], self.items[self.boots_at(plan.boots, stage)],
-             *(self.items[i] for i in plan.cores[:stage])],
+            [self.items[DORANS_BLADE_ID], self.items[self.boots_at(boots, stage)], *(self.items[i] for i in cores)],
             _has_jack_of_all_trades(rune_page),
         )
 
@@ -214,45 +252,81 @@ class EvaluationContext:
     # --- 평가 ----------------------------------------------------------------------
 
     def evaluate(
-        self, plan: BuildPlan, rune_page: Optional[RunePage] = None, stages: Sequence[int] = STAGES
+        self,
+        plan: BuildPlan,
+        rune_page: Optional[RunePage] = None,
+        stages: Sequence[int] = STAGES,
+        opponents: Optional[Sequence[OpponentSpec]] = None,
     ) -> BuildEvaluation:
         reasons = self.validate(plan)
         if reasons:
             return BuildEvaluation(plan, invalid_reasons=tuple(reasons))
-        return BuildEvaluation(plan, stages=tuple(self._evaluate_stage(plan, stage, rune_page) for stage in stages))
+        specs = tuple(opponents) if opponents is not None else self.default_opponents()
+        return BuildEvaluation(
+            plan, stages=tuple(self._evaluate_stage(plan, stage, rune_page, specs) for stage in stages)
+        )
 
     def evaluate_many(
-        self, plans: Sequence[BuildPlan], rune_page: Optional[RunePage] = None, stages: Sequence[int] = STAGES
+        self,
+        plans: Sequence[BuildPlan],
+        rune_page: Optional[RunePage] = None,
+        stages: Sequence[int] = STAGES,
+        opponents: Optional[Sequence[OpponentSpec]] = None,
     ) -> List[BuildEvaluation]:
-        return [self.evaluate(plan, rune_page, stages) for plan in plans]
+        return [self.evaluate(plan, rune_page, stages, opponents) for plan in plans]
 
-    def _evaluate_stage(self, plan: BuildPlan, stage: int, rune_page: Optional[RunePage]) -> StageResult:
-        owned = self.stage_items(plan, stage, rune_page)
-        cost = total_gold(owned)
-        reference = self.reference_cost(stage)
-        bonus_ad = gold_correction_ad(cost, reference)
-        level = LUCIAN_LEVEL_BY_STAGE[stage]
+    # --- 단계 구성 단위 평가 (에이전트 탐색용) ------------------------------------------
+
+    def _stage_stats(self, stage: int, owned: Sequence[Item], rune_page: Optional[RunePage]):
+        """(ItemBuild, 보정 포함 스탯, 보정 공격력, 가격) - 같은 구성·실질 룬이면 재사용."""
+        key = (stage, tuple(sorted(item.id for item in owned)), effective_key(rune_page))
+        if key not in self._stats:
+            build = ItemBuild()
+            for item in owned:
+                build.add(item)
+            cost = total_gold(owned)
+            bonus_ad = gold_correction_ad(cost, self.reference_cost(stage))
+            level = LUCIAN_LEVEL_BY_STAGE[stage]
+            stats = combine_stats(self.champion.stats_at_level(level), build, rune_page, bonus_ad)
+            self._stats[key] = (build, stats, bonus_ad, cost)
+        return self._stats[key]
+
+    def stage_ability_haste(self, stage: int, owned: Sequence[Item], rune_page: Optional[RunePage]) -> float:
+        """실제 스킬 가속 (룬·다재다능·끝없는 갈망·쇼진의 창 기본 스킬 가속 포함, 골드 보정 공격력은 제외)."""
+        build = ItemBuild()
+        for item in owned:
+            build.add(item)
+        stats = combine_stats(self.champion.stats_at_level(LUCIAN_LEVEL_BY_STAGE[stage]), build, rune_page)
+        return stats.ability_haste + stats.basic_ability_haste
+
+    def stage_matchups(
+        self,
+        stage: int,
+        owned: Sequence[Item],
+        rune_page: Optional[RunePage],
+        opponents: Sequence[OpponentSpec],
+    ) -> Tuple[MatchupResult, ...]:
+        """단계 아이템 구성 하나를 상대마다 평가 (캐시)."""
         key_items = tuple(sorted(item.id for item in owned))
-        page_key = _page_key(rune_page)
-
-        stats = None
-        build = None
-        matchups = []
-        for type_id, opponent_type in self.opponent_types.items():
-            key = (stage, key_items, page_key, type_id)
+        page_key = effective_key(rune_page)
+        level = LUCIAN_LEVEL_BY_STAGE[stage]
+        results = []
+        for spec in opponents:
+            key = (stage, key_items, page_key, spec.target_key(stage))
             cached = self._cache.get(key)
             if cached is None:
                 self.cache_misses += 1
-                if stats is None:
-                    build = ItemBuild()
-                    for item in owned:
-                        build.add(item)
-                    stats = combine_stats(self.champion.stats_at_level(level), build, rune_page, bonus_ad)
-                target = self.targets[(type_id, stage)]
+                build, stats, _, _ = self._stage_stats(stage, owned, rune_page)
+                target = self.target(spec, stage)
                 times = simulate_kill_times(self.kit, level, stats, target, rune_page, build, self.max_time)
+                opponent_type = self.opponent_types[spec.type_id]
+                extras = spec.extras_at(stage)
+                name = opponent_type.name + (
+                    " + " + ", ".join(self.items[i].name for i in extras) if extras else ""
+                )
                 cached = MatchupResult(
-                    opponent_id=type_id,
-                    opponent_name=opponent_type.name,
+                    opponent_id=spec.type_id,
+                    opponent_name=name,
                     opponent_level=opponent_type.level_at(stage),
                     kill_time=times.kill_time if times.kill_reached else math.inf,
                     health25_time=times.health25_time if times.health25_reached else math.inf,
@@ -262,18 +336,24 @@ class EvaluationContext:
                 self._cache[key] = cached
             else:
                 self.cache_hits += 1
-            matchups.append(cached)
+            results.append(cached)
+        return tuple(results)
 
+    def _evaluate_stage(
+        self, plan: BuildPlan, stage: int, rune_page: Optional[RunePage], opponents: Sequence[OpponentSpec]
+    ) -> StageResult:
+        owned = self.stage_items(plan, stage, rune_page)
+        _, _, bonus_ad, cost = self._stage_stats(stage, owned, rune_page)
         return StageResult(
             stage=stage,
             item_ids=tuple(item.id for item in owned),
             item_names=tuple(item.name for item in owned),
             faerie_charm=any(item.id == FAERIE_CHARM_ID for item in owned),
             cost=cost,
-            reference_cost=reference,
+            reference_cost=self.reference_cost(stage),
             bonus_attack_damage=bonus_ad,
-            lucian_level=level,
-            matchups=tuple(matchups),
+            lucian_level=LUCIAN_LEVEL_BY_STAGE[stage],
+            matchups=self.stage_matchups(stage, owned, rune_page, opponents),
         )
 
 

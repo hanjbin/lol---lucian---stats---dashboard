@@ -189,3 +189,80 @@ def test_rows_cover_every_stage_and_opponent(ctx, plain_page):
     rows = to_rows([ctx.evaluate(KRAKEN_IE_DOMINIK, plain_page), ctx.evaluate(BuildPlan("3006", ("3036", "3033", "3031")))])
     assert len([r for r in rows if "단계" in r]) == 3 * 4
     assert any("평가 불가" in r for r in rows)
+
+
+# --- 상대 구성 / 단계 구성 단위 평가 (에이전트용) ---------------------------------------------
+
+from app.models.champion import Champion  # noqa: E402
+from app.services.build_evaluator import OpponentSpec  # noqa: E402
+from app.services.kill_simulator import KillTarget  # noqa: E402
+
+
+def test_opponent_extra_items_apply_from_their_stage(ctx):
+    spec = OpponentSpec("tank", extra_items=("3084",), extra_from_stage=2)  # 강철심장
+    assert spec.extras_at(1) == () and spec.extras_at(2) == ("3084",) == spec.extras_at(3)
+    assert ctx.target(spec, 1) == ctx.targets[("tank", 1)]
+    plain, bought = ctx.targets[("tank", 2)], ctx.target(spec, 2)
+    assert bought.max_health == pytest.approx(plain.max_health + 900)
+    assert bought.bonus_health == pytest.approx(plain.bonus_health + 900)
+    assert "강철심장" in bought.name
+
+
+def test_extra_items_keep_the_opponent_level(ctx):
+    target = KillTarget.from_opponent_type(ctx.opponent_types["squishy"], 1, ctx.items, ("6665",))  # 해신 작쇼
+    base = ctx.targets[("squishy", 1)]
+    assert target.armor == pytest.approx(base.armor + 45)
+    assert target.magic_resist == pytest.approx(base.magic_resist + 45)
+
+
+def test_bought_armor_slows_the_kill(plain_page):
+    ctx = EvaluationContext()
+    plain = ctx.evaluate(KRAKEN_IE_DOMINIK, plain_page, opponents=[OpponentSpec("bruiser")])
+    armored = ctx.evaluate(KRAKEN_IE_DOMINIK, plain_page,
+                           opponents=[OpponentSpec("bruiser", extra_items=("3075",), extra_from_stage=2)])  # 가시 갑옷
+    assert armored.stage(1).matchups[0].kill_time == plain.stage(1).matchups[0].kill_time
+    for stage in (2, 3):
+        assert armored.stage(stage).matchups[0].kill_time > plain.stage(stage).matchups[0].kill_time
+    assert "가시 갑옷" in armored.stage(3).matchups[0].opponent_name
+
+
+def test_replan_only_recomputes_the_changed_opponent(plain_page):
+    ctx = EvaluationContext()
+    before = [OpponentSpec("tank"), OpponentSpec("squishy")]
+    ctx.evaluate(KRAKEN_IE_DOMINIK, plain_page, opponents=before)
+    misses = ctx.cache_misses
+    after = [OpponentSpec("tank", extra_items=("3143",), extra_from_stage=3), OpponentSpec("squishy")]
+    ctx.evaluate(KRAKEN_IE_DOMINIK, plain_page, opponents=after)
+    assert ctx.cache_misses == misses + 1  # 3코어 탱커만 새로 계산
+
+
+def test_pages_differing_only_in_no_effect_runes_share_the_cache():
+    ctx = EvaluationContext()
+    trees = RuneTree.load_all()
+    a = make_page(trees, "Precision", "PressTheAttack", ["Triumph", "LegendAlacrity", "CutDown"],
+                  "Inspiration", ["MagicalFootwear", "BiscuitDelivery"])
+    b = make_page(trees, "Precision", "PressTheAttack", ["PresenceOfMind", "LegendAlacrity", "CutDown"],
+                  "Inspiration", ["CashBack", "TimeWarpTonic"])
+    first = ctx.evaluate(KRAKEN_IE_DOMINIK, a)
+    misses = ctx.cache_misses
+    second = ctx.evaluate(KRAKEN_IE_DOMINIK, b)
+    assert ctx.cache_misses == misses and first.stages == second.stages
+
+
+def test_stage_matchups_match_plan_evaluation(ctx, plain_page):
+    owned = ctx.stage_owned("3006", ("6672", "3031"), 2, plain_page)
+    direct = ctx.stage_matchups(2, owned, plain_page, ctx.default_opponents())
+    assert direct == ctx.evaluate(KRAKEN_IE_DOMINIK, plain_page).stage(2).matchups
+
+
+def test_stage_ability_haste_includes_runes_hunger_and_shojin_but_not_gold_correction(ctx):
+    trees = RuneTree.load_all()
+    haste_page = make_page(trees, "Precision", "PressTheAttack", ["Triumph", "LegendHaste", "CutDown"],
+                           "Inspiration", ["MagicalFootwear", "BiscuitDelivery"])
+    owned = ctx.stage_owned("3158", ("2517", "3161", "6672"), 3, haste_page)  # 핏빛 명석함 20
+    build = ItemBuild()
+    for item in owned:
+        build.add(item)
+    stats = combine_stats(Champion.load().stats_at_level(13), build, haste_page)  # 보정 공격력 없음
+    expected = 20 + 15 + 25 + 5 + 0.10 * stats.bonus_attack_damage  # 장화, 전설: 가속, 쇼진 기본 스킬, 끝없는 갈망
+    assert ctx.stage_ability_haste(3, owned, haste_page) == pytest.approx(expected)

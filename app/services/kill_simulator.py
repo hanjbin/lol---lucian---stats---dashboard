@@ -53,10 +53,17 @@ class KillTarget:
 
     @classmethod
     def from_opponent_type(
-        cls, opponent_type: OpponentType, core_count: int, items: Dict[str, Item]
+        cls,
+        opponent_type: OpponentType,
+        core_count: int,
+        items: Dict[str, Item],
+        extra_item_ids: Tuple[str, ...] = (),
     ) -> "KillTarget":
-        """루시안 core_count코어 시점의 상대: 코어 수로 추정한 레벨의 기본 스탯 + 신발/코어 아이템 스탯과 피해 감소 효과."""
-        owned = [items[item_id] for item_id in opponent_type.item_ids_at(core_count)]
+        """루시안 core_count코어 시점의 상대: 코어 수로 추정한 레벨의 기본 스탯 + 신발/코어 아이템 스탯과 피해 감소 효과.
+
+        extra_item_ids: 상대가 게임 중 추가로 산 방어 아이템 (레벨은 그대로).
+        """
+        owned = [items[item_id] for item_id in (*opponent_type.item_ids_at(core_count), *extra_item_ids)]
         level = opponent_type.level_at(core_count)
         bonus_health = sum(item.stats.get("FlatHPPoolMod", 0.0) for item in owned)
         base = opponent_type.base
@@ -67,7 +74,8 @@ class KillTarget:
             + sum(item.stats.get("FlatSpellBlockMod", 0.0) for item in owned),
             bonus_health=bonus_health,
             defense=DefenseProfile.from_items(owned, opponent_type.is_ranged),
-            name=f"{opponent_type.name} ({core_count}코어, 레벨 {level})",
+            name=f"{opponent_type.name} ({core_count}코어, 레벨 {level})"
+            + (f" + {', '.join(items[i].name for i in extra_item_ids)}" if extra_item_ids else ""),
         )
 
 
