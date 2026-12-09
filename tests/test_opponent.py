@@ -13,7 +13,7 @@ def test_armor_grows_with_level():
 
 def test_estimate_level_from_item_count_uses_range_midpoint():
     assert estimate_level_from_item_count(0) == 2
-    assert estimate_level_from_item_count(1) == 7
+    assert estimate_level_from_item_count(1) == 9
     assert estimate_level_from_item_count(2) == 10
     assert estimate_level_from_item_count(3) == 12
     assert estimate_level_from_item_count(4) == 14

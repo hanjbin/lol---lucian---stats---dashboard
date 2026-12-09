@@ -39,15 +39,15 @@ def test_boots_from_first_core_and_cores_from_the_front(types):
 
 
 def test_level_is_estimated_from_core_count(types):
-    assert [types["tank"].level_at(n) for n in (1, 2, 3)] == [7, 10, 12]
+    assert [types["tank"].level_at(n) for n in (1, 2, 3)] == [9, 10, 12]
 
 
 @pytest.mark.parametrize("type_id, expected", [
-    # (코어 수, 최대 체력, 방어력) - 제안 표와 같은 값 (반올림)
-    ("squishy", [(1, 1119, 46), (2, 1423, 59), (3, 1644, 67)]),
-    ("bruiser", [(1, 1604, 62), (2, 2334, 77), (3, 2924, 143)]),
-    ("tank", [(1, 1538, 133), (2, 2004, 223), (3, 2583, 309)]),
-    ("meta_bruiser", [(1, 1604, 87), (2, 2334, 102), (3, 2574, 163)]),
+    # (코어 수, 최대 체력, 방어력) - 상대 레벨 9/10/12 기준 (반올림)
+    ("squishy", [(1, 1318, 54), (2, 1423, 59), (3, 1644, 67)]),
+    ("bruiser", [(1, 1820, 72), (2, 2334, 77), (3, 2924, 143)]),
+    ("tank", [(1, 1745, 143), (2, 2004, 223), (3, 2583, 309)]),
+    ("meta_bruiser", [(1, 1820, 97), (2, 2334, 102), (3, 2574, 163)]),
 ])
 def test_targets_per_stage(types, items, type_id, expected):
     for cores, health, armor in expected:

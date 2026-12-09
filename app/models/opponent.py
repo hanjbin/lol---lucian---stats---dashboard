@@ -13,9 +13,10 @@ DEFAULT_OPPONENT_TYPES_PATH = DATA_DIR / "opponent_types.json"
 # 라이엇 공식 데이터가 아니라 "코어 아이템을 갖췄을 때 보통 이 정도 레벨이다"라는
 # 일반적인 게임 진행 속도를 가정한 근사치이며, estimate_level_from_item_count에서
 # 범위의 중간값을 사용한다.
+# 1코어는 Project 2에서 9레벨로 조정 (미드 루시안 기준 상대 레벨 1/2/3코어 = 9/10/12, 사용자 결정).
 ITEM_COUNT_LEVEL_RANGES: Dict[int, Tuple[int, int]] = {
     0: (1, 3),
-    1: (6, 8),
+    1: (8, 10),
     2: (9, 11),
     3: (11, 13),
     4: (13, 15),
