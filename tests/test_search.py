@@ -1,0 +1,76 @@
+"""단계적 탐색 테스트 (작은 탐색 공간 + 가짜 정규화 기준, 같은 공간의 무차별 대입과 비교).
+
+실제 전체 공간 검증(전수 탐색 10개 시나리오, 60초)은 scripts/validate_agent.py에서 한다.
+"""
+import pytest
+
+from app.agent.observation import ConstraintChecker, Observation, UserConstraints
+from app.services.build_evaluator import BuildPlan, EvaluationContext, OpponentSpec
+from app.services.rune_pages import effective_key
+from tests.agent_helpers import brute_force_best, fixed_page, flat_normalizers, make_search, small_pages
+
+
+@pytest.fixture(scope="module")
+def ctx():
+    return EvaluationContext()
+
+
+@pytest.fixture(scope="module")
+def pages():
+    return small_pages()
+
+
+@pytest.fixture(scope="module")
+def norms():
+    return flat_normalizers()
+
+
+OBSERVATIONS = {
+    "탱커": Observation((OpponentSpec("tank"),)),
+    "섞임 25%": Observation((OpponentSpec("tank", 0.5), OpponentSpec("squishy", 0.5)), "health_25", "초반"),
+    "내구 필수": Observation((OpponentSpec("bruiser"),), constraints=UserConstraints(require_durable=True)),
+    "다재다능": Observation((OpponentSpec("squishy"),), constraints=UserConstraints(min_jack_of_all_trades=10)),
+    "숫자 가중치": Observation((OpponentSpec("meta_bruiser"),), stage_weights=(0.1, 0.1, 0.8)),
+}
+
+
+@pytest.mark.parametrize("label", list(OBSERVATIONS))
+def test_staged_search_finds_the_brute_force_best_in_a_small_space(ctx, pages, norms, label):
+    obs = OBSERVATIONS[label]
+    staged = make_search(ctx, obs, norms, pages).run()
+    brute = brute_force_best(ctx, obs, norms, pages)
+    assert staged.best.score == pytest.approx(brute.score, rel=1e-9)
+
+
+def test_fixed_prefix_boots_and_page_are_respected(ctx, pages, norms):
+    page = fixed_page()
+    obs = Observation((OpponentSpec("tank"),), owned_cores=("6672",), owned_boots="3172", rune_page=page)
+    result = make_search(ctx, obs, norms, pages).run()
+    assert result.best.cores[0] == "6672" and result.best.boots == "3006"
+    assert result.best.page_key == effective_key(page)
+    assert dict(result.best.stage_scores).keys() == {2, 3}
+
+
+def test_search_respects_item_rules_and_constraints(ctx, pages, norms):
+    obs = OBSERVATIONS["내구 필수"]
+    result = make_search(ctx, obs, norms, pages).run()
+    checker = ConstraintChecker(ctx, obs.constraints)
+    assert result.pool
+    for c in result.pool[:50]:
+        assert ctx.validate(BuildPlan(c.boots, c.cores)) == []
+        assert checker.ok(c.boots, c.cores, result.pages[c.page_key])
+
+
+def test_jack_constraint_only_uses_jack_pages(ctx, pages, norms):
+    result = make_search(ctx, OBSERVATIONS["다재다능"], norms, pages).run()
+    assert all("JackOfAllTrades" in key for key in result.pages)
+
+
+def test_search_runs_at_least_two_rounds_and_reports_stats(ctx, pages, norms):
+    result = make_search(ctx, OBSERVATIONS["탱커"], norms, pages).run()
+    assert result.stats.rounds >= 2 and result.stats.plans_scored > 0 and not result.stats.timed_out
+
+
+def test_zero_time_budget_gives_up_cleanly(pages, norms):
+    with pytest.raises(TimeoutError):
+        make_search(EvaluationContext(), OBSERVATIONS["탱커"], norms, pages, time_budget=0.0).run()
