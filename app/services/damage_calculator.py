@@ -65,11 +65,14 @@ def combine_stats(
     champion_stats: ChampionStatsAtLevel,
     item_build: ItemBuild,
     rune_page: Optional[RunePage] = None,
+    extra_attack_damage: float = 0.0,
 ) -> CombinedStats:
+    """extra_attack_damage: 골드 보정 공격력 (services/gold_correction.py). 추가 공격력으로 더하며
+    다재다능 스탯 종류에는 들어가지 않는다 (룬 스택은 아이템만 보고 계산)."""
     items = item_build.total_stats()
     runes = rune_stat_bonus(rune_page, champion_stats.level, item_build)
 
-    flat_ad = items.get("FlatPhysicalDamageMod", 0.0) + runes.attack_damage
+    flat_ad = items.get("FlatPhysicalDamageMod", 0.0) + runes.attack_damage + extra_attack_damage
     percent_as = items.get("PercentAttackSpeedMod", 0.0) + runes.attack_speed
     # 스탯을 바꾸는 아이템 고유 효과 (신속행진 적응형 능력치 -> 끝없는 갈망 추가 공격력 비례 스킬 가속, 쇼진의 창)
     passive = passive_stat_bonus(item_build, champion_stats.move_speed, flat_ad)
