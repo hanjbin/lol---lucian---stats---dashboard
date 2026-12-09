@@ -23,3 +23,6 @@ env/
 # OS
 .DS_Store
 Thumbs.db
+
+# 전수 평가 표 등 대용량 계산 결과 (scripts/exhaustive_table.py)
+.cache/
