@@ -191,3 +191,55 @@ def test_giant_slayer_amp_is_applied_to_health(kit):
     plain = simulate_kill(kit, LEVEL, _stats(), _target(bonus_health=1000))
     dominik = simulate_kill(kit, LEVEL, _stats(), _target(bonus_health=1000), item_build=_build("3036"))
     assert _events(dominik, "Q")[0].damage == pytest.approx(_events(plain, "Q")[0].damage * 1.10)
+
+
+# --- 시뮬레이션 1회로 처치·25% 함께 계산 ----------------------------------------------------------
+
+from app.models.opponent import OpponentType  # noqa: E402
+from app.services.kill_simulator import DEFAULT_MAX_TIME, simulate_kill_times  # noqa: E402
+
+EQUIVALENCE_BUILDS = [(), ("6672",), ("3153",), ("6676",), ("6672", "3153", "6676"), ("3161", "3036")]
+
+
+@pytest.mark.parametrize("item_ids", EQUIVALENCE_BUILDS)
+def test_one_run_matches_separate_runs_for_every_opponent_type(kit, item_ids):
+    items = Item.load_all()
+    page = make_page(RuneTree.load_all(), "Precision", "PressTheAttack", ["Triumph", "LegendHaste", "CoupDeGrace"],
+                     "Inspiration", ["MagicalFootwear", "BiscuitDelivery"])
+    for opponent_type in OpponentType.load_all().values():
+        for cores in (1, 3):
+            target = KillTarget.from_opponent_type(opponent_type, cores, items)
+            build = _build(*item_ids)
+            both = simulate_kill_times(kit, LEVEL, _stats(), target, page, build)
+            kill = simulate_kill(kit, LEVEL, _stats(), target, page, build, OBJECTIVE_KILL)
+            quarter = simulate_kill(kit, LEVEL, _stats(), target, page, build, OBJECTIVE_HEALTH_25)
+            assert both.kill_time == pytest.approx(kill.time)
+            assert both.health25_time == pytest.approx(quarter.time)
+            assert both.ultimate_damage == pytest.approx(kill.ultimate_damage)
+
+
+def test_one_run_catches_25_percent_crossed_by_deaths_dance_bleed(kit):
+    # 저장 피해로 25%를 지나는 경우(행동 시각 사이)도 따로 돌린 결과와 같아야 함
+    found = False
+    for max_health in range(1500, 2600, 25):
+        target = _target(max_health, DefenseProfile(deferred_damage_ratio=0.30))
+        quarter = simulate_kill(kit, LEVEL, _stats(), target, objective=OBJECTIVE_HEALTH_25)
+        both = simulate_kill_times(kit, LEVEL, _stats(), target)
+        assert both.health25_time == pytest.approx(quarter.time)
+        found |= quarter.events[-1].action == DEATHS_DANCE_ACTION
+    assert found
+
+
+def test_events_are_skipped_unless_requested(kit):
+    quiet = simulate_kill_times(kit, LEVEL, _stats(), _target())
+    loud = simulate_kill_times(kit, LEVEL, _stats(), _target(), record_events=True)
+    assert quiet.events == () and loud.events
+    assert (quiet.kill_time, quiet.health25_time) == (loud.kill_time, loud.health25_time)
+
+
+def test_max_time_is_60_seconds_and_unreached_is_none(kit):
+    assert DEFAULT_MAX_TIME == 60.0
+    result = simulate_kill_times(kit, LEVEL, _stats(), _target(max_health=10**6))
+    assert result.max_time == 60.0
+    assert result.kill_time is None and not result.kill_reached
+    assert result.health25_time is None and not result.health25_reached
