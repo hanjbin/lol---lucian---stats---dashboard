@@ -20,9 +20,19 @@
 - 룬 효과는 services/rune_effects.py, 아이템 고유 효과(크라켄 학살자, 주문검, 선체파괴자, 치명타 아이템 효과)는
   services/item_effects.py 참고. 룬/아이템 발동 피해는 타임라인에 별도 행으로 표시.
 - 방어구 관통/물리 관통력(도미닉 경의 인사, 필멸자의 운명, 징수의 총)은 상대 방어력에 먼저 적용해 모든 물리 피해에 반영.
+
+시전 시간 반영 옵션 (run_dps_rotation의 timing, 기본 꺼짐 -> Project 1의 dps_combo/burst_combo 결과는 그대로):
+처치 시간 시뮬레이션(kill_simulator)에서만 켠다. 수치는 services/cast_timing.py (data/lucian_timing.json, 위키 출처).
+- 평타: 평타 타이머가 끝나고 다른 행동이 없을 때 선딜을 시작해 선딜(선딜 비율 ÷ 현재 공격속도) 뒤에 피해가 들어간다.
+  다음 평타 타이머는 선딜 시작부터 1/공격속도. 선딜 중에는 스킬을 쓰지 않는다 (쓰면 평타가 취소되므로).
+- Q/W: 시전 시간 동안 다른 행동을 못 하고, 시전이 끝날 때 피해가 들어간다. 쿨타임은 시전이 끝난 시각부터 센다
+  (기존 계산과 같은 기준). 평타 타이머는 시전 중에도 흐른다.
+- E: 시전 시간 없이 바로 돌진(최소 거리 200 / 속도 1350). 평타 타이머 초기화, 돌진 중 다른 스킬 사용 가능,
+  평타는 돌진이 끝난 뒤 시작 (선딜은 제자리에서만 완료).
+- 행동 순서와 우선순위(스킬 → 평타, 쿨이 돌아온 스킬 우선)는 기존 DPS 콤보와 같다.
 """
 from dataclasses import dataclass, replace
-from typing import Callable, Dict, List, Optional, Tuple
+from typing import TYPE_CHECKING, Callable, Dict, List, Optional, Tuple
 
 from app.models.item import ItemBuild
 from app.models.opponent import Opponent
@@ -32,6 +42,9 @@ from app.services.damage_calculator import CombinedStats
 from app.services.mitigation import damage_after_resist
 from app.services.item_effects import BASIC_ABILITIES, MAGIC_DAMAGE, TRUE_DAMAGE, ItemCombat
 from app.services.rune_effects import DamageProc, HealthRatio, RuneCombat
+
+if TYPE_CHECKING:
+    from app.services.cast_timing import CastTiming
 
 DPS_COMBO_DURATION = 5.0
 # DPS 콤보 시작 순서: 각 스킬 사용 후 평타 1회 (E → 평타 → Q → 평타 → W → 평타). R은 사용하지 않음.
@@ -84,6 +97,7 @@ class _ComboSimulator:
         target_bonus_health: float = 0.0,
     ):
         self.kit = kit
+        self.level = level
         self.stats = stats
         self.timed = timed
         self.ranks: Dict[str, int] = {key: kit.rank_at_level(key, level) for key in kit.skills}
@@ -240,9 +254,18 @@ def _opponent_target(opponent: Opponent, opponent_level: int, bonus_health: floa
 
 
 def run_dps_rotation(
-    sim: _ComboSimulator, duration: float, should_stop: Callable[[], bool] = lambda: False
+    sim: _ComboSimulator,
+    duration: float,
+    should_stop: Callable[[], bool] = lambda: False,
+    timing: Optional["CastTiming"] = None,
 ) -> None:
-    """DPS 콤보 순서로 duration초 미만까지 행동한다. should_stop()이 True가 되면 즉시 멈춘다 (처치 시간 시뮬레이션)."""
+    """DPS 콤보 순서로 duration초 미만까지 행동한다. should_stop()이 True가 되면 즉시 멈춘다 (처치 시간 시뮬레이션).
+
+    timing을 주면 스킬 시전 시간·평타 선딜·E 돌진 시간을 반영한다 (기본 꺼짐, 모듈 설명 참고).
+    """
+    if timing is not None:
+        _run_timed_rotation(sim, duration, should_stop, timing)
+        return
     # 시작 순서: 스킬은 직전 평타와 같은 시각에 시전(시전 시간 0), 이어서 다음 평타
     next_auto = 0.0
     last_auto = 0.0
@@ -265,6 +288,65 @@ def run_dps_rotation(
             sim.cast(next_skill, next_skill_time)
         elif next_auto < duration:
             next_auto = sim.attack(next_auto)
+        else:
+            break
+
+
+def _run_timed_rotation(
+    sim: _ComboSimulator, duration: float, should_stop: Callable[[], bool], timing: "CastTiming"
+) -> None:
+    free_at = 0.0  # 다음 행동(스킬 시전, 평타 선딜 시작)이 가능한 시각
+    attack_ready = 0.0  # 평타 타이머가 끝나는 시각
+    dash_until = 0.0  # E 돌진이 끝나는 시각 (돌진 중 평타 불가, 스킬은 가능)
+
+    def skill_start(key: str) -> float:
+        return max(free_at, sim.ready_at.get(key, 0.0))
+
+    def attack_start() -> float:
+        return max(free_at, attack_ready, dash_until)
+
+    def cast(key: str) -> None:
+        nonlocal free_at, attack_ready, dash_until
+        start = skill_start(key)
+        if key == "E":
+            sim.cast(key, start)
+            dash_until = start + timing.e_dash_time
+            attack_ready = start  # 평타 타이머 초기화 (실제 평타는 돌진이 끝난 뒤)
+        else:
+            land = start + timing.cast_time(key, sim.level)
+            sim.cast(key, land)
+            free_at = land
+
+    def attack() -> None:
+        nonlocal free_at, attack_ready
+        start = attack_start()
+        speed = sim.attack_speed()
+        land = start + timing.windup(speed)
+        sim.attack(land)
+        attack_ready = start + 1 / speed
+        free_at = land
+
+    for key in DPS_OPENER:
+        if should_stop():
+            return
+        if sim.is_learned(key):
+            if skill_start(key) >= duration:
+                return
+            cast(key)
+            if should_stop():
+                return
+        if attack_start() >= duration:
+            return
+        attack()
+
+    while not should_stop():
+        pending = [(skill_start(key), key) for key in DPS_OPENER if key in sim.ready_at]
+        next_skill_time, next_skill = min(pending) if pending else (float("inf"), None)
+        next_attack = attack_start()
+        if next_skill is not None and next_skill_time <= next_attack and next_skill_time < duration:
+            cast(next_skill)
+        elif next_attack < duration:
+            attack()
         else:
             break
 

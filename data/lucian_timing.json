@@ -1,0 +1,7 @@
+{
+  "_comment": "루시안 행동 시간 (처치 시간 시뮬레이션의 시전 시간 반영 옵션용). 출처: LoL 위키. attack_windup_percent = 0.3 + attackOffset(-0.15) (위키 'Attack speed' 문서 2026-12-10 편집본의 선딜 공식 + 'Module:ChampionData/data' 2026-12-08 편집본의 Lucian attack_delay_offset -0.15, 선딜 보정값 없음, 기본 공속 = 공속 계수 0.638). 선딜 시간 = 선딜 비율 ÷ 현재 공격속도. Q 시전 시간 0.4 -> 0.25초는 1~18레벨 선형 감소 (위키 Template:Data_Lucian/Piercing_Light, {{pp|0.4 to 0.25}}가 그리는 레벨별 값과 일치). W 시전 시간 0.25초 (Template:Data_Lucian/Ardent_Blaze). E는 시전 시간 없음, 돌진 속도 1350(이동 속도와 무관), 최소 거리 200 -> 약 0.148초. E는 평타 타이머를 초기화하고 돌진 중 다른 스킬을 쓸 수 있으며, 선딜은 제자리에 서 있어야 끝나므로 평타는 돌진이 끝난 뒤 시작 (Template:Data_Lucian/Relentless_Pursuit 2026-12-04 편집본, 'Attack speed' 문서). 패치 V26.23 / Data Dragon 16.23.1 기준. 평타·W 투사체 이동 시간과 패시브 두 번째 탄환의 지연은 반영하지 않음.",
+  "version": "16.23.1",
+  "attack_windup_percent": 0.15,
+  "cast_time": {"Q": [0.4, 0.25], "W": 0.25},
+  "e_dash": {"distance": 200, "speed": 1350}
+}
