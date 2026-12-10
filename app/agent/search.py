@@ -5,6 +5,8 @@
 1. 룬 후보 좁히기: 키스톤별 대표 페이지로 작은 빔 탐색을 해 대표 빌드(probe)를 키스톤마다 만들고, 허용된 실질 룬
    페이지 전부를 대표 빌드에 적용해 점수를 매긴다. 전체 상위 K개 + 키스톤마다 상위 2개만 남긴다
    (키스톤마다 어울리는 아이템이 달라, 한 빌드 기준으로만 고르면 칼날비 같은 키스톤을 놓친다).
+   스킬 가속 하한 조건이 있으면 키스톤마다 "룬이 주는 스킬 가속" 수준별 상위 페이지도 남긴다
+   (가속을 룬으로 채우고 아이템은 딜에 쓰는 조합은, 룬과 아이템을 동시에 바꿔야 해서 국소 탐색으로 찾기 어렵다).
 2. 빔 탐색: 남은 단계를 하나씩 늘려 가며(1코어 → 2코어 → 3코어) 신발 × 룬 후보 × 코어 조합 중
    지금까지의 가중 점수가 높은 B개 + 키스톤마다 상위 B/4개를 남긴다. 마지막 단계에서는 사용자 조건을 지키는 후보만
    남기고, 내구 아이템 조건이 있으면 내구 아이템이 이미 든 후보도 따로 B개 유지한다.
@@ -24,9 +26,11 @@ from typing import Dict, Iterable, List, Optional, Sequence, Tuple
 
 from app.agent.observation import DURABLE_ITEM_IDS, ConstraintChecker, Observation
 from app.agent.scoring import Scorer
+from app.models.item import ItemBuild
 from app.models.rune import RunePage
-from app.services.build_evaluator import DORANS_BLADE_ID, EvaluationContext
+from app.services.build_evaluator import DORANS_BLADE_ID, LUCIAN_LEVEL_BY_STAGE, EvaluationContext
 from app.services.item_rules import check_build
+from app.services.rune_effects import rune_stat_bonus
 from app.services.rune_pages import EffectiveKey, effective_key
 
 DEFAULT_TIME_BUDGET = 50.0
@@ -200,11 +204,16 @@ class StagedSearch:
         ranking.sort(reverse=True)
         cutoff = ranking[k - 1][0] * (1 - PAGE_TIE_TOLERANCE)
         chosen = [key for score, key in ranking if score >= cutoff][: max(k, 1) * 2]
-        per_keystone: Dict[str, int] = {}
+        per_group: Dict[Tuple, int] = {}
+        haste_matters = self.obs.constraints.min_ability_haste is not None
+        level = LUCIAN_LEVEL_BY_STAGE[self.n_cores]
         for score, key in ranking:
-            keystone = self.pages[key].keystone.key
-            if per_keystone.get(keystone, 0) < PAGES_PER_KEYSTONE:
-                per_keystone[keystone] = per_keystone.get(keystone, 0) + 1
+            page = self.pages[key]
+            group: Tuple = (page.keystone.key,)
+            if haste_matters:  # 룬 스킬 가속 수준별로도 상위 페이지 유지
+                group += (round(rune_stat_bonus(page, level, ItemBuild()).ability_haste, 3),)
+            if per_group.get(group, 0) < PAGES_PER_KEYSTONE:
+                per_group[group] = per_group.get(group, 0) + 1
                 if key not in chosen:
                     chosen.append(key)
         return chosen

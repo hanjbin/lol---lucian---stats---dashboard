@@ -2,11 +2,13 @@
 
 실제 전체 공간 검증(전수 탐색 10개 시나리오, 60초)은 scripts/validate_agent.py에서 한다.
 """
+import itertools
+
 import pytest
 
 from app.agent.observation import ConstraintChecker, Observation, UserConstraints
 from app.services.build_evaluator import BuildPlan, EvaluationContext, OpponentSpec
-from app.services.rune_pages import effective_key
+from app.services.rune_pages import effective_key, effective_rune_pages
 from tests.agent_helpers import brute_force_best, fixed_page, flat_normalizers, make_search, small_pages
 
 
@@ -74,3 +76,27 @@ def test_search_runs_at_least_two_rounds_and_reports_stats(ctx, pages, norms):
 def test_zero_time_budget_gives_up_cleanly(pages, norms):
     with pytest.raises(TimeoutError):
         make_search(EvaluationContext(), OBSERVATIONS["탱커"], norms, pages, time_budget=0.0).run()
+
+
+def test_haste_constraint_keeps_haste_rune_pages_in_the_shortlist(ctx, norms):
+    # 가속을 룬(전설: 가속)으로 채우고 아이템은 딜에 쓰는 조합은 룬과 아이템을 같이 바꿔야 해서,
+    # 룬 후보에 가속 수준별 페이지가 남아 있어야 찾을 수 있다.
+
+    wanted = {("CutDown", "LegendAlacrity", "LethalTempo"), ("CutDown", "LegendHaste", "LethalTempo"),
+              ("CutDown", "LegendAlacrity", "PressTheAttack"), ("CutDown", "LegendHaste", "PressTheAttack")}
+    pages = {k: p for k, p in effective_rune_pages().items() if k in wanted}
+    obs = Observation((OpponentSpec("squishy"), OpponentSpec("bruiser")),
+                      constraints=UserConstraints(min_ability_haste=35))
+    cores = ["6672", "3095", "3078", "6694", "3031", "3036"]
+    search = make_search(ctx, obs, norms, pages, page_shortlist=1, candidate_cores=cores)
+    shortlist = search.shortlist_pages(1)
+    assert any("LegendHaste" in k for k in shortlist) and any("LegendAlacrity" in k for k in shortlist)
+    staged = search.run()
+    best = None  # 같은 작은 공간(코어 6종 × 룬 4종)의 무차별 대입 1등
+    for boots in search.boots:
+        for page_key in search.pages:
+            for combo in itertools.permutations(cores, 3):
+                if search.feasible(boots, combo, page_key):
+                    c = search.score_plan(boots, combo, page_key)
+                    best = c if best is None or c.score > best.score else best
+    assert staged.best.score == pytest.approx(best.score, rel=1e-9)
