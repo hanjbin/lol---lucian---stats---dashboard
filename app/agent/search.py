@@ -16,13 +16,18 @@
    계속 넓히고, 개선이 없거나 시간 예산이 다 되면 멈춘다.
 
 단계 점수는 (단계, 신발, 코어 집합, 실질 룬) 단위로 캐시한다 (순서가 달라도 같은 집합이면 재사용).
+
+진행 이벤트 (화면의 탐색 과정 표시용): on_event 콜백에 SearchEvent를 보내고 stats.trace에도 쌓는다.
+- start: 탐색 공간 크기 / shortlist: 룬 후보 좁히기 / beam_stage: 빔 단계별 평가·유지·버림 수
+- local_search: 국소 탐색 개선 / widen: 범위 조정 / done: 마무리 통계
+콜백 안에서 쓴 시간(예: 천천히 보기 멈춤)은 시간 예산과 경과 시간에서 뺀다. 이벤트는 결과에 영향을 주지 않는다.
 """
 from __future__ import annotations
 
 import itertools
 import time
 from dataclasses import dataclass, field
-from typing import Dict, Iterable, List, Optional, Sequence, Tuple
+from typing import Callable, Dict, Iterable, List, Optional, Sequence, Tuple
 
 from app.agent.observation import DURABLE_ITEM_IDS, ConstraintChecker, Observation
 from app.agent.scoring import Scorer
@@ -59,6 +64,14 @@ class Candidate:
         return (self.boots, self.cores, self.page_key)
 
 
+@dataclass(frozen=True)
+class SearchEvent:
+    kind: str  # start / shortlist / beam_stage / local_search / widen / done
+    elapsed: float  # 탐색 시작부터의 시간 (콜백에서 멈춘 시간 제외)
+    best_score: Optional[float]  # 지금까지 찾은 조건을 지키는 1등 점수
+    data: Dict[str, object]
+
+
 @dataclass
 class SearchStats:
     rounds: int = 0
@@ -66,9 +79,11 @@ class SearchStats:
     page_shortlist: int = 0
     plans_scored: int = 0
     simulations: int = 0
+    cache_hits: int = 0
     elapsed: float = 0.0
     timed_out: bool = False
     improved_by_local_search: List[bool] = field(default_factory=list)
+    trace: List[SearchEvent] = field(default_factory=list)
 
 
 @dataclass
@@ -95,8 +110,10 @@ class StagedSearch:
         page_shortlist: int = DEFAULT_PAGE_SHORTLIST,
         candidate_cores: Optional[Sequence[str]] = None,
         candidate_boots: Optional[Sequence[str]] = None,
+        on_event: Optional[Callable[[SearchEvent], None]] = None,
     ):
         self.ctx = ctx
+        self.on_event = on_event
         self.obs = observation
         self.scorer = scorer
         self.checker = ConstraintChecker(ctx, observation.constraints)
@@ -125,6 +142,25 @@ class StagedSearch:
         self.pool: Dict[PlanKey, Candidate] = {}
         self.stats = SearchStats()
         self._deadline = float("inf")  # run() 밖에서 score_plan을 부를 때는 시간 제한 없음
+        self._started = time.perf_counter()
+        self._paused = 0.0
+        self._best_score: Optional[float] = None
+
+    # --- 진행 이벤트 -------------------------------------------------------------------
+
+    def _emit(self, kind: str, **data) -> None:
+        event = SearchEvent(kind, time.perf_counter() - self._started - self._paused, self._best_score, data)
+        self.stats.trace.append(event)
+        if self.on_event is not None:
+            t0 = time.perf_counter()
+            self.on_event(event)
+            spent = time.perf_counter() - t0
+            self._paused += spent
+            self._deadline += spent  # 콜백(천천히 보기 등)에서 쓴 시간은 시간 예산에서 뺌
+
+    def _note_best(self, candidate: Optional[Candidate]) -> None:
+        if candidate is not None and (self._best_score is None or candidate.score > self._best_score):
+            self._best_score = candidate.score
 
     # --- 점수 -----------------------------------------------------------------------
 
@@ -187,6 +223,7 @@ class StagedSearch:
 
     def shortlist_pages(self, k: int) -> List[EffectiveKey]:
         if len(self.pages) <= k:
+            self._emit("shortlist", total=len(self.pages), probes=0, kept=len(self.pages))
             return list(self.pages)
         probe_states = self._beam(self._keystone_representatives(), width=max(8, k), constrained=False)
         probes: List[Tuple[str, Tuple[str, ...]]] = []
@@ -216,11 +253,13 @@ class StagedSearch:
                 per_group[group] = per_group.get(group, 0) + 1
                 if key not in chosen:
                     chosen.append(key)
+        self._emit("shortlist", total=len(self.pages), probes=len(probes), kept=len(chosen))
         return chosen
 
     # --- 2. 빔 탐색 --------------------------------------------------------------------
 
     def _beam(self, page_keys: Sequence[EffectiveKey], width: int, constrained: bool = True) -> List[Candidate]:
+        """constrained=False는 룬 후보를 고르기 위한 대표 빌드용 (진행 이벤트를 보내지 않음)."""
         # 상태: (부분 점수, 신발, 코어 순서, 실질 룬)
         states = [(0.0, b, self.prefix, p) for b in self.boots for p in page_keys]
         need_durable = constrained and self.obs.constraints.require_durable
@@ -237,8 +276,10 @@ class StagedSearch:
                     expanded.append(
                         (partial + w * self.stage_score(stage, boots, new_cores, page_key), boots, new_cores, page_key)
                     )
+            evaluated = len(expanded)
             if stage == self.n_cores and constrained:
                 expanded = [s for s in expanded if self.satisfies(s[1], s[2], s[3])]
+            passed = len(expanded)
             expanded.sort(key=lambda s: s[0], reverse=True)
             kept = expanded[:width]
             quota = max(1, width // 4)
@@ -254,6 +295,9 @@ class StagedSearch:
             if need_durable and stage < self.n_cores:
                 durable = [s for s in expanded if any(c in DURABLE_ITEM_IDS for c in s[2]) or s[1] in DURABLE_ITEM_IDS]
                 kept += [s for s in durable[:width] if s not in kept_set]
+            if constrained:
+                self._emit("beam_stage", round=self.stats.rounds, stage=stage, evaluated=evaluated, passed=passed,
+                           kept=len(kept), dropped=evaluated - len(kept), width=width, pages=len(page_keys))
             states = kept
         return [self.score_plan(b, cores, p) for _, b, cores, p in states]
 
@@ -279,6 +323,7 @@ class StagedSearch:
 
     def local_search(self, start: Candidate) -> Candidate:
         current = start
+        self.last_moves = 0
         while True:
             best = current
             for boots, cores, page_key in self._neighbors(current):
@@ -290,15 +335,21 @@ class StagedSearch:
             if best is current:
                 return current
             current = best
+            self.last_moves += 1
 
     # --- 전체 ------------------------------------------------------------------------
 
     def run(self) -> SearchResult:
         start = time.perf_counter()
         self._deadline = start + self.time_budget
+        self._started = start
+        self._paused = 0.0
         width, k = self.beam_width, self.page_shortlist
         best: Optional[Candidate] = None
         sim_before = self.ctx.cache_misses
+        hits_before = self.ctx.cache_hits
+        self._emit("start", pages=len(self.pages), boots=len(self.boots), cores=len(self.free_cores),
+                   stages=list(self.stages), fixed_cores=len(self.prefix))
         try:
             while True:
                 self.stats.rounds += 1
@@ -313,6 +364,7 @@ class StagedSearch:
                     continue
                 beam = sorted(beam, key=lambda c: c.score, reverse=True)
                 beam_best = beam[0]
+                self._note_best(beam_best)
                 starts: List[Candidate] = []
                 keystones_started = set()
                 for c in beam:  # 키스톤마다 가장 좋은 후보
@@ -327,14 +379,24 @@ class StagedSearch:
                     if all(set(c.cores) != set(s.cores) or c.boots != s.boots for s in starts):
                         starts.append(c)
                         extra += 1
-                polished = max((self.local_search(s) for s in starts), key=lambda c: c.score)
+                moves = 0
+                results = []
+                for s in starts:
+                    results.append(self.local_search(s))
+                    moves += self.last_moves
+                polished = max(results, key=lambda c: c.score)
                 improved = polished.score > beam_best.score + 1e-12
+                self._note_best(polished)
+                self._emit("local_search", round=self.stats.rounds, starts=len(starts), moves=moves,
+                           before=beam_best.score, after=polished.score)
                 self.stats.improved_by_local_search.append(improved)
                 better_than_before = best is None or polished.score > best.score + 1e-12
                 if better_than_before:
                     best = polished
                 if self.stats.rounds >= MIN_ROUNDS and (not better_than_before or width >= MAX_BEAM_WIDTH):
                     break
+                self._emit("widen", round=self.stats.rounds, width_from=width, width_to=width * 2,
+                           pages_from=k, pages_to=k * 2, improved=better_than_before)
                 width, k = width * 2, k * 2
         except _TimeUp:
             self.stats.timed_out = True
@@ -343,8 +405,12 @@ class StagedSearch:
                 if not feasible:
                     raise TimeoutError("시간 예산 안에 조건을 지키는 빌드를 하나도 찾지 못했습니다.")
                 best = max(feasible, key=lambda c: c.score)
-        self.stats.elapsed = time.perf_counter() - start
+        self.stats.elapsed = time.perf_counter() - start - self._paused
         self.stats.simulations = self.ctx.cache_misses - sim_before
+        self.stats.cache_hits = self.ctx.cache_hits - hits_before
+        self._note_best(best)
+        self._emit("done", plans=self.stats.plans_scored, simulations=self.stats.simulations,
+                   cache_hits=self.stats.cache_hits, rounds=self.stats.rounds, timed_out=self.stats.timed_out)
         pool = sorted(
             (c for c in self.pool.values() if len(c.cores) == self.n_cores and self.feasible(*c.key)),
             key=lambda c: c.score, reverse=True,

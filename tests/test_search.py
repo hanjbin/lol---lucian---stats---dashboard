@@ -100,3 +100,55 @@ def test_haste_constraint_keeps_haste_rune_pages_in_the_shortlist(ctx, norms):
                     c = search.score_plan(boots, combo, page_key)
                     best = c if best is None or c.score > best.score else best
     assert staged.best.score == pytest.approx(best.score, rel=1e-9)
+
+
+# --- 진행 이벤트 (화면의 탐색 과정 표시용) ----------------------------------------------------
+
+import time  # noqa: E402
+
+from app.agent.search import SearchEvent  # noqa: E402
+
+
+def test_events_do_not_change_the_result(ctx, pages, norms):
+    obs = OBSERVATIONS["섞임 25%"]
+    events = []
+    with_events = make_search(EvaluationContext(), obs, norms, pages, on_event=events.append).run()
+    without = make_search(EvaluationContext(), obs, norms, pages).run()
+    assert with_events.best == without.best
+    assert [c.key for c in with_events.pool] == [c.key for c in without.pool]
+    assert events == with_events.stats.trace and all(isinstance(e, SearchEvent) for e in events)
+
+
+def test_event_sequence_and_counts(ctx, pages, norms):
+    result = make_search(EvaluationContext(), OBSERVATIONS["내구 필수"], norms, pages).run()
+    trace = result.stats.trace
+    kinds = [e.kind for e in trace]
+    assert kinds[0] == "start" and kinds[-1] == "done"
+    assert {"shortlist", "beam_stage", "local_search"} <= set(kinds)
+    assert kinds.count("local_search") == result.stats.rounds
+    assert kinds.count("widen") == result.stats.rounds - 1
+    for e in trace:
+        if e.kind == "beam_stage":
+            assert e.data["kept"] <= e.data["evaluated"]
+            assert e.data["dropped"] == e.data["evaluated"] - e.data["kept"]
+            assert e.data["passed"] <= e.data["evaluated"]
+    stages = [e.data["stage"] for e in trace if e.kind == "beam_stage" and e.data["round"] == 1]
+    assert stages == [1, 2, 3]
+    scores = [e.best_score for e in trace if e.best_score is not None]
+    assert scores == sorted(scores) and scores[-1] == pytest.approx(result.best.score)
+    done = trace[-1].data
+    assert done["plans"] == result.stats.plans_scored and done["simulations"] == result.stats.simulations
+
+
+def test_pauses_in_the_callback_do_not_use_the_time_budget(pages, norms):
+    obs = OBSERVATIONS["탱커"]
+    normal = make_search(EvaluationContext(), obs, norms, pages).run()
+    pause = 0.15
+    started = time.perf_counter()
+    slow = make_search(EvaluationContext(), obs, norms, pages, time_budget=normal.stats.elapsed + 1.0,
+                       on_event=lambda e: time.sleep(pause)).run()
+    wall = time.perf_counter() - started
+    total_pause = pause * len(slow.stats.trace)
+    assert total_pause > normal.stats.elapsed + 1.0  # 멈춘 시간이 예산보다 길어도
+    assert not slow.stats.timed_out and slow.best == normal.best  # 끊기지 않고 같은 결과
+    assert slow.stats.elapsed < wall - total_pause * 0.9  # 경과 시간에서도 멈춘 시간은 뺌
