@@ -14,6 +14,25 @@ streamlit run app/main.py
 ```
 실행 후 브라우저에서 `http://localhost:8501` 접속. 테스트는 같은 환경에서 `pytest`로 실행합니다. 인터넷에 연결되어 있으면 앱이 Riot Data Dragon API에서 최신 아이템 수치를 불러오고, 연결되지 않으면 `data/items.json`을 사용합니다.
 
+## Project 2: 빌드 추천 에이전트
+상대 조합과 조건을 보고 1→3코어 구매 순서·룬·신발을 골라 주는 에이전트입니다. Project 1 화면은 그대로 두고 새 페이지로 추가했습니다.
+
+### 화면 실행
+```bash
+source venv/bin/activate          # 또는 source .venv/bin/activate
+streamlit run app/main.py
+```
+브라우저에서 `http://localhost:8501`을 열고 왼쪽 사이드바 맨 위 메뉴에서 **빌드 추천**을 고릅니다 (첫 메뉴 `main`이 Project 1 딜량 계산기).
+1. 사이드바에서 상대 구성(같은 유형 여러 줄 가능, 가중치를 비우면 같은 비율), 현재 단계, 평가 기준, 구간 가중치, 사용자 조건을 고르고 **추천 받기**
+2. 탐색 과정이 실시간으로 표시되고, 끝나면 추천안·설명·단계별 처치 시간 표·대안 3개·순서 비교가 나옵니다. 영상용으로 **천천히 보기**를 켜면 단계마다 1.5초씩 멈춥니다 (시간 예산에서는 빠짐)
+3. 아래 **상황이 바뀌었나요?**에서 "상대가 방어 아이템을 샀다" 또는 "내가 다음 아이템을 샀다"로 다시 계획하면 이전 추천과의 비교가 나옵니다
+- 데이터 기준은 로컬 `data/items.json`(Data Dragon 16.23.1)입니다. 아이템 아이콘은 Data Dragon 이미지 주소로 불러오고, 인터넷이 안 되면 이름만 보입니다
+- 시간 예산(기본 50초)은 사이드바 **고급 설정**에서 바꿀 수 있습니다
+
+### 검증 스크립트
+- `python scripts/exhaustive_table.py`: 전수 평가 표와 정규화 기준(`data/score_normalizers.json`) 생성 (16코어 PC 약 13~20분, 표는 `.cache/`에 저장하고 커밋하지 않음). 데이터나 시뮬레이션 코드가 바뀌면 다시 실행
+- `python scripts/validate_agent.py --report docs/agent_validation.md`: 시나리오 10개에서 단계적 탐색 1등을 전수 탐색 1등과 비교 (결과: `docs/agent_validation.md`)
+
 ## 작업 과정 요약
 1. Streamlit 기반 프로젝트 뼈대 구성 (폴더 구조, .gitignore, requirements.txt). 계산 로직과 화면 코드를 하나의 흐름으로 작성할 수 있고, 직접 이해하고 설명하기 쉬운 구조라서 Streamlit을 선택
 2. 챔피언/아이템/룬 데이터 스키마 설계 및 예시 데이터 작성

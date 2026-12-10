@@ -96,3 +96,32 @@ def test_history_table_and_reset(app):
     app.button(key="reset_history").click()
     app.run()
     assert app.session_state["history"] == []
+
+
+def test_item_names_are_shown_without_internet(app):
+    _recommend(app)  # _test_icons=False: 아이콘 없이 이름만
+    rec = app.session_state["history"][0]["rec"]
+    agent = app.session_state["agent"]
+    text = " ".join(m.value for m in app.markdown)
+    for item_id in rec.best.cores:
+        assert agent.ctx.items[item_id].name in text
+
+
+def test_icons_on_render_without_errors():
+    at = AppTest.from_file(PAGE, default_timeout=120)
+    at.session_state["_test_agent_options"] = {
+        "candidate_cores": CORES, "candidate_boots": BOOTS, "page_keys": [list(k) for k in small_pages()],
+    }
+    at.session_state["_test_icons"] = True
+    at.run()
+    next(b for b in at.button if b.label == "추천 받기").click()
+    at.run()
+    assert not at.exception and len(at.session_state["history"]) == 1
+
+
+def test_slow_mode_is_off_by_default_and_budget_is_in_advanced_settings(app):
+    slow = next(t for t in app.toggle if t.label.startswith("천천히 보기"))
+    assert slow.value is False
+    budget = next(s for s in app.slider if s.label == "시간 예산(초)")
+    assert budget.value == 50
+    assert any(e.label == "고급 설정" for e in app.expander)
