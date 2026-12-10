@@ -25,7 +25,10 @@ from app.ui.inputs import (  # noqa: E402
     OBJECTIVE_CHOICES,
     STAGE_WEIGHT_CHOICES,
     FormState,
+    after_buying_next_item,
+    after_opponent_bought,
     build_observation,
+    opponent_item_ids,
     opponent_type_names,
 )
 from app.ui.rune_picker import rune_picker  # noqa: E402
@@ -250,9 +253,22 @@ def score_chart(trace) -> None:
         st.dataframe(data, hide_index=True)
 
 
+def render_comparison(entry) -> None:
+    old = history[entry["compare_to"]]
+    diff = tables.compare_recommendations(old["rec"], entry["rec"], ctx)
+    st.subheader(f"다시 계획: {old['label']} → {entry['label']}")
+    for line in diff["lines"]:
+        st.markdown(f"- {line}")
+    if diff["rows"]:
+        st.dataframe(pd.DataFrame(diff["rows"]), hide_index=True, width="stretch",
+                     column_config={"변화(초)": st.column_config.NumberColumn(format="%+.2f")})
+
+
 def render(entry) -> None:
     rec: Recommendation = entry["rec"]
     obs = entry["observation"]
+    if entry.get("compare_to") is not None:
+        render_comparison(entry)
     st.header(f"{entry['label']}: 추천안")
     left, right = st.columns([1, 2])
     with left:
@@ -303,7 +319,74 @@ def render(entry) -> None:
     st.dataframe(pd.DataFrame(tables.order_rows(rec, ctx)), hide_index=True, width="stretch")
 
 
+def opponent_label(index: int, spec) -> str:
+    label = f"{index + 1}. {ctx.opponent_types[spec.type_id].name}"
+    if spec.extra_items:
+        label += f" (+{', '.join(names[i] for i in spec.extra_items)}, {spec.extra_from_stage}코어부터)"
+    return label
+
+
+def render_replan(entry) -> None:
+    rec: Recommendation = entry["rec"]
+    obs = entry["observation"]
+    st.divider()
+    st.header("상황이 바뀌었나요?")
+    st.caption("같은 에이전트가 이전 평가 결과(캐시)를 재사용해 바뀐 부분만 다시 계산합니다.")
+    tab_opponent, tab_me = st.tabs(["상대가 방어 아이템을 샀다", "내가 다음 아이템을 샀다"])
+    with tab_opponent:
+        labels = [opponent_label(i, spec) for i, spec in enumerate(obs.opponents)]
+        index = st.selectbox("상대", range(len(labels)), format_func=lambda i: labels[i], key="replan_opponent")
+        items = st.multiselect("산 방어 아이템", opponent_item_ids(ctx), format_func=names.get, key="replan_items")
+        since = st.selectbox("산 시점 (루시안 코어 단계)", [1, 2, 3], index=min(obs.current_stage, 2),
+                             format_func=lambda n: f"{n}코어 단계부터", key="replan_since",
+                             help="이 단계부터 이후 모든 단계에 적용합니다. 상대 레벨은 그대로입니다.")
+        if st.button("다시 계획", key="replan_opponent_button", type="primary"):
+            new_obs, error = after_opponent_bought(obs, index, items, since)
+            if error:
+                st.error(error)
+            else:
+                bought = ", ".join(names[i] for i in items)
+                run_agent(new_obs, f"{len(history) + 1}차 추천 (상대 {index + 1}: {bought} 구매)",
+                          compare_to=len(history) - 1)
+                st.rerun()
+    with tab_me:
+        if obs.current_stage + 1 >= 3:
+            st.info("다음 아이템이 3번째 코어라, 사고 나면 더 추천할 단계가 없습니다.")
+        else:
+            st.markdown(f"추천한 다음 아이템 **{names[rec.next_item]}**을(를) 샀다고 보고 다시 계획합니다. "
+                        "게임이 시작됐으므로 룬과 신발은 추천안 것으로 고정합니다.")
+            if st.button("샀다 → 다시 계획", key="replan_bought_button", type="primary"):
+                new_obs = after_buying_next_item(obs, rec.next_item, rec.best.boots, rec.rune_page)
+                run_agent(new_obs, f"{len(history) + 1}차 추천 ({names[rec.next_item]} 구매 후)",
+                          compare_to=len(history) - 1)
+                st.rerun()
+
+
+def render_history() -> None:
+    st.divider()
+    st.header("추천 기록")
+    rows = [
+        {
+            "추천": e["label"],
+            "다음에 살 아이템": names[e["rec"].next_item],
+            "구매 순서": " → ".join(tables.build_names(ctx, e["rec"].best.cores)),
+            "핵심 룬": e["rec"].rune_page.keystone.name,
+            "종합 점수": tables.pct(e["rec"].score),
+            "탐색 시간(초)": round(e["rec"].stats.elapsed, 1),
+            "새 시뮬레이션": e["rec"].stats.simulations,
+            "캐시 재사용": e["rec"].stats.cache_hits,
+        }
+        for e in history
+    ]
+    st.dataframe(pd.DataFrame(rows), hide_index=True, width="stretch")
+    if st.button("기록 지우고 처음부터", key="reset_history"):
+        history.clear()
+        st.rerun()
+
+
 if history:
     render(history[-1])
+    render_replan(history[-1])
+    render_history()
 else:
     st.info("왼쪽에서 상대 구성과 조건을 고르고 '추천 받기'를 누르세요.")

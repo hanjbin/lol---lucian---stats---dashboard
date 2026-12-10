@@ -36,7 +36,7 @@ def test_recommend_shows_plan_tables_trace_and_alternatives(app):
     assert len(app.session_state["history"]) == 1
     markdown = " ".join(m.value for m in app.markdown)
     assert "⑤ 완료" in markdown and "1 → 3코어 구매 순서" in markdown
-    assert len(app.tabs) == 3
+    assert len([t for t in app.tabs if t.label.startswith("대안")]) == 3
 
 
 def test_invalid_input_shows_an_error(app):
@@ -46,4 +46,53 @@ def test_invalid_input_shows_an_error(app):
     next(b for b in app.button if b.label == "추천 받기").click()
     app.run()
     assert any("룬 페이지" in e.value for e in app.error)
+    assert app.session_state["history"] == []
+
+
+def _recommend(app):
+    next(b for b in app.button if b.label == "추천 받기").click()
+    app.run()
+    assert not app.exception and len(app.session_state["history"]) == 1
+
+
+def test_replan_after_opponent_buys_armor_shows_comparison(app):
+    _recommend(app)
+    app.multiselect(key="replan_items").set_value(["3075"])  # 가시 갑옷
+    app.selectbox(key="replan_since").set_value(2)
+    app.button(key="replan_opponent_button").click()
+    app.run()
+    assert not app.exception and not app.error
+    history = app.session_state["history"]
+    assert len(history) == 2 and "가시 갑옷" in history[1]["label"]
+    assert history[1]["observation"].opponents[0].extra_items == ("3075",)
+    assert any(h.value.startswith("다시 계획: 1차 추천 → 2차 추천") for h in app.subheader)
+    assert history[1]["rec"].stats.cache_hits > 0  # 이전 평가 재사용
+
+
+def test_replan_after_buying_the_next_item_fixes_runes_and_boots(app):
+    _recommend(app)
+    first = app.session_state["history"][0]["rec"]
+    app.button(key="replan_bought_button").click()
+    app.run()
+    assert not app.exception and not app.error
+    second = app.session_state["history"][1]
+    assert second["observation"].owned_cores == (first.next_item,)
+    assert second["observation"].rune_page == first.rune_page
+    assert second["rec"].best.cores[0] == first.next_item
+    assert second["rec"].next_item == second["rec"].best.cores[1]
+
+
+def test_opponent_purchase_without_items_shows_an_error(app):
+    _recommend(app)
+    app.button(key="replan_opponent_button").click()
+    app.run()
+    assert any("하나 이상" in e.value for e in app.error)
+    assert len(app.session_state["history"]) == 1
+
+
+def test_history_table_and_reset(app):
+    _recommend(app)
+    assert any(h.value == "추천 기록" for h in app.header)
+    app.button(key="reset_history").click()
+    app.run()
     assert app.session_state["history"] == []
