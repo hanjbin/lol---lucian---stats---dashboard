@@ -14,7 +14,7 @@ from typing import Dict, List, Optional, Tuple
 import numpy as np
 
 from app.agent.observation import DURABLE_ITEM_IDS, Observation
-from app.agent.scoring import SCORE_TIME_OFFSET, Normalizers, Scorer, resolve_opponent_weights
+from app.agent.scoring import Normalizers, Scorer, resolve_opponent_weights
 from app.agent.search import Candidate, StagedSearch
 from app.agent.table import OBJECTIVE_INDEX, ExhaustiveTable
 from app.models.rune import RunePage
@@ -65,8 +65,10 @@ def _plan_index(table: ExhaustiveTable) -> _PlanIndex:
 
 def _ratios(times: np.ndarray, best: float) -> np.ndarray:
     """scoring.time_ratio와 같은 식 (못 잡으면 0)."""
+    if np.any(times <= 0):
+        raise ValueError("처치 시간이 0초인 구성이 있습니다.")
     with np.errstate(invalid="ignore"):
-        return np.where(np.isfinite(times), (best + SCORE_TIME_OFFSET) / (times + SCORE_TIME_OFFSET), 0.0)
+        return np.where(np.isfinite(times), best / times, 0.0)
 
 
 def table_search(

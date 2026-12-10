@@ -1,9 +1,9 @@
 """종합 점수.
 
-점수 = Σ 단계 W_s × Σ 상대 w_o × ((기준 시간(s, 유형) + c) ÷ (내 시간(s, o) + c)),  c = SCORE_TIME_OFFSET(0.25초)
+점수 = Σ 단계 W_s × Σ 상대 w_o × (기준 시간(s, 유형) ÷ 내 시간(s, o))
 
-- c는 점수 계산용 보정값(설계값, 게임 수치 아님): 3코어 물몸 25%처럼 첫 순간(t=0)에 목표에 닿는 빌드가 있으면
-  기준 시간이 0이 되어 나머지 빌드가 모두 0점이 되는 문제를 막는다. 0초는 1점, 0.4초는 약 0.38점.
+- 처치 시뮬레이션이 시전 시간·평타 선딜·E 돌진을 반영하므로 첫 피해도 0초보다 늦게 들어가 기준 시간이 0이 되지 않는다
+  (예전 0.25초 점수 보정은 제거).
 
 - 평가 기준(끝까지 처치 / 체력 25%) 중 하나의 시간을 쓴다. 60초 안에 못 잡으면(inf) 0점 -> 최하위.
 - 기준 시간 = 전체 탐색 공간(탐색 후보 코어·신발 × 실질 룬 페이지 374종)에서 단계·상대 유형·평가 기준별 1등 시간.
@@ -37,7 +37,6 @@ STAGE_WEIGHT_PRESETS: Dict[str, Tuple[float, float, float]] = {
     "후반": (0.2, 0.3, 0.5),
 }
 DEFAULT_STAGE_WEIGHTS = "보통"
-SCORE_TIME_OFFSET = 0.25
 StageWeights = Union[str, Sequence[float]]
 
 NORMALIZERS_PATH = DATA_DIR / "score_normalizers.json"
@@ -141,10 +140,12 @@ class Normalizers:
 
 
 def time_ratio(best: float, t: float) -> float:
-    """(기준 시간 + c) / (내 시간 + c). 못 잡으면(inf) 0."""
+    """기준 시간 / 내 시간. 못 잡으면(inf) 0."""
     if not math.isfinite(t):
         return 0.0
-    return (best + SCORE_TIME_OFFSET) / (t + SCORE_TIME_OFFSET)
+    if t <= 0:
+        raise ValueError("처치 시간이 0초입니다. 시전 시간 반영이 꺼져 있는지 확인하세요.")
+    return best / t
 
 
 def matchup_time(matchup: MatchupResult, objective: str) -> float:

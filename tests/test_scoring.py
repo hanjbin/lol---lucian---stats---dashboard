@@ -57,11 +57,11 @@ def test_scorer_ratios_weights_and_unreached():
     norms = Normalizers({OBJECTIVE_KILL: {1: {"tank": 4.0, "squishy": 1.0}, 2: {"tank": 3.0, "squishy": 1.0}},
                          OBJECTIVE_HEALTH_25: {}})
     scorer = Scorer(norms, OBJECTIVE_KILL, [OpponentSpec("tank", 0.75), OpponentSpec("squishy", 0.25)], (1, 2), "보통")
-    assert scorer.ratio(1, _matchup("tank", 8.0)) == pytest.approx(4.25 / 8.25)
+    assert scorer.ratio(1, _matchup("tank", 8.0)) == pytest.approx(0.5)
     assert scorer.ratio(1, _matchup("tank", 4.0)) == pytest.approx(1.0)
     assert scorer.ratio(1, _matchup("tank", math.inf)) == 0  # 못 잡음 -> 최하위
     stage1 = scorer.stage_score(1, [_matchup("tank", 8.0), _matchup("squishy", 1.0)])
-    assert stage1 == pytest.approx(0.75 * 4.25 / 8.25 + 0.25 * 1.0)
+    assert stage1 == pytest.approx(0.75 * 0.5 + 0.25 * 1.0)
     stage2 = scorer.stage_score(2, [_matchup("tank", 3.0), _matchup("squishy", 2.0)])
     assert scorer.total({1: stage1, 2: stage2}) == pytest.approx((stage1 + stage2) / 2)
 
@@ -143,11 +143,13 @@ def test_parallel_build_matches_single_process(small):
         assert np.array_equal(parallel.times[stage], table.times[stage])
 
 
-def test_zero_best_time_does_not_zero_everyone_else():
-    # 3코어 물몸 25%처럼 기준 시간이 0초여도 다른 빌드가 0점이 되지 않음 (점수 계산용 보정 0.25초)
-    from app.agent.scoring import SCORE_TIME_OFFSET, time_ratio
+def test_time_ratio_without_offset():
+    # 시전 시간 반영 후에는 0초 처치가 없어 보정 없이 기준 시간 ÷ 내 시간
+    from app.agent import scoring
+    from app.agent.scoring import time_ratio
 
-    assert SCORE_TIME_OFFSET == 0.25
-    assert time_ratio(0.0, 0.0) == 1.0
-    assert time_ratio(0.0, 0.4) == pytest.approx(0.25 / 0.65)
+    assert not hasattr(scoring, "SCORE_TIME_OFFSET")
+    assert time_ratio(1.0, 2.0) == pytest.approx(0.5)
     assert time_ratio(1.0, math.inf) == 0
+    with pytest.raises(ValueError):
+        time_ratio(0.0, 0.0)
