@@ -143,6 +143,14 @@ class BuildAgent:
         """관찰이 바뀌었을 때 다시 계획 (평가 캐시 재사용)."""
         return self.recommend(observation, on_event)
 
+    def stage_details_for(self, observation: Observation, candidate: Candidate, page: RunePage) -> List[StageDetail]:
+        """임의의 빌드(예: 대안)의 단계별·상대별 결과 (화면의 대안 표용, 평가 캐시 사용)."""
+        scorer = Scorer(
+            self.normalizers, observation.objective, observation.opponents,
+            observation.remaining_stages, observation.stage_weights,
+        )
+        return self._stage_details(observation, scorer, candidate, page)
+
     # --- 결과 조립 ----------------------------------------------------------------------
 
     def _stage_details(self, obs: Observation, scorer: Scorer, c: Candidate, page: RunePage) -> List[StageDetail]:

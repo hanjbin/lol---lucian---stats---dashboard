@@ -41,8 +41,12 @@ def pct(x: float) -> str:
 
 def stage_rows(rec: Recommendation) -> List[Dict[str, object]]:
     """단계별·상대별 처치 시간 표 (못 잡으면 시간은 None, '못 잡음' 열에 표시)."""
+    return stage_rows_from(rec.stages)
+
+
+def stage_rows_from(stages) -> List[Dict[str, object]]:
     rows = []
-    for stage in rec.stages:
+    for stage in stages:
         for m in stage.matchups:
             rows.append({
                 "단계": f"{stage.stage}코어",
