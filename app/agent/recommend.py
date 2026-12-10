@@ -9,12 +9,19 @@ from __future__ import annotations
 
 import itertools
 from dataclasses import dataclass
-from typing import Dict, List, Optional, Tuple
+from typing import Callable, Dict, List, Optional, Tuple
 
 from app.agent import explain
 from app.agent.observation import ConstraintChecker, Observation
 from app.agent.scoring import Normalizers, Scorer, matchup_time, resolve_opponent_weights
-from app.agent.search import DEFAULT_TIME_BUDGET, Candidate, SearchResult, SearchStats, StagedSearch
+from app.agent.search import (
+    DEFAULT_TIME_BUDGET,
+    Candidate,
+    SearchEvent,
+    SearchResult,
+    SearchStats,
+    StagedSearch,
+)
 from app.models.rune import RunePage
 from app.services.build_evaluator import BuildPlan, EvaluationContext
 from app.services.rune_pages import EffectiveKey, effective_rune_pages
@@ -24,9 +31,12 @@ from app.services.rune_pages import EffectiveKey, effective_rune_pages
 class MatchupDetail:
     opponent_name: str
     weight: float
-    time: float
+    time: float  # 평가 기준(끝까지 / 25%)의 시간
     ratio: float
     ultimate_damage: float
+    opponent_id: str = ""
+    kill_time: float = float("inf")
+    health25_time: float = float("inf")
 
 
 @dataclass(frozen=True)
@@ -80,6 +90,11 @@ class Recommendation:
     def text(self) -> str:
         return "\n".join(self.explanation)
 
+    @property
+    def trace(self) -> List[SearchEvent]:
+        """탐색 과정 기록 (화면 표시용)."""
+        return self.stats.trace
+
 
 def _pct(a: float, b: float) -> float:
     return (a - b) / b * 100 if b else 0.0
@@ -101,7 +116,10 @@ class BuildAgent:
         self.search_options = search_options
         self.last: Optional[Recommendation] = None
 
-    def recommend(self, observation: Observation) -> Recommendation:
+    def recommend(
+        self, observation: Observation, on_event: Optional[Callable[[SearchEvent], None]] = None
+    ) -> Recommendation:
+        """on_event: 탐색 진행 이벤트를 받을 함수 (화면의 탐색 과정 표시, 천천히 보기)."""
         errors = observation.validate(self.ctx)
         if observation.current_stage >= 3:
             errors.append("이미 3코어를 모두 샀습니다. 추천할 단계가 없습니다.")
@@ -111,15 +129,19 @@ class BuildAgent:
             self.normalizers, observation.objective, observation.opponents,
             observation.remaining_stages, observation.stage_weights,
         )
-        search = StagedSearch(self.ctx, observation, scorer, self.pages, self.time_budget, **self.search_options)
+        search = StagedSearch(
+            self.ctx, observation, scorer, self.pages, self.time_budget, on_event=on_event, **self.search_options
+        )
         result = search.run()
         rec = self._build(observation, scorer, search, result)
         self.last = rec
         return rec
 
-    def replan(self, observation: Observation) -> Recommendation:
+    def replan(
+        self, observation: Observation, on_event: Optional[Callable[[SearchEvent], None]] = None
+    ) -> Recommendation:
         """관찰이 바뀌었을 때 다시 계획 (평가 캐시 재사용)."""
-        return self.recommend(observation)
+        return self.recommend(observation, on_event)
 
     # --- 결과 조립 ----------------------------------------------------------------------
 
@@ -137,7 +159,7 @@ class BuildAgent:
                 score=scorer.stage_score(stage, evaluation.matchups),
                 matchups=tuple(
                     MatchupDetail(m.opponent_name, w, matchup_time(m, obs.objective), scorer.ratio(stage, m),
-                                  m.ultimate_damage)
+                                  m.ultimate_damage, m.opponent_id, m.kill_time, m.health25_time)
                     for w, m in zip(weights, evaluation.matchups)
                 ),
             ))
