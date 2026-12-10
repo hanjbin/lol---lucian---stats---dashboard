@@ -6,6 +6,8 @@
 
 진행 방식
 - 행동 순서는 기존 DPS 콤보와 같다 (E → 평타 → Q → 평타 → W → 평타, 이후 평타 + 쿨이 돌아온 스킬 즉시 사용).
+- 스킬 시전 시간·평타 선딜·E 돌진 시간을 반영한다 (cast_timing=True 기본, services/cast_timing.py, 위키 출처).
+  그래서 첫 피해는 E 돌진(약 0.15초)과 첫 평타 선딜이 끝난 뒤에 들어가고, Q/W 피해는 시전이 끝날 때 들어간다.
   R은 쓰지 않고, R 1회 피해는 따로 계산해 결과(ultimate_damage)에 같이 보여 준다.
 - 탄환 1발(패시브 2연발은 탄환마다)·스킬 1회마다 피해를 상대 체력에 바로 반영한다. 같은 탄환의 아이템/룬 효과는
   적중 직전 체력으로 계산하므로, 2연발의 두 번째 탄환은 첫 탄환으로 줄어든 체력을 본다.
@@ -21,12 +23,14 @@
 from __future__ import annotations
 
 from dataclasses import dataclass, field
+from functools import lru_cache
 from typing import Dict, List, Optional, Tuple
 
 from app.models.item import Item, ItemBuild
 from app.models.opponent import OpponentType
 from app.models.rune import RunePage
 from app.models.skill import NO_DAMAGE, ChampionKit
+from app.services.cast_timing import CastTiming
 from app.services.combo_calculator import _ComboSimulator, run_dps_rotation
 from app.services.damage_calculator import CombinedStats
 from app.services.rune_effects import DamageProc
@@ -194,6 +198,11 @@ class _KillSimulator(_ComboSimulator):
         self._mark_reached(t)
 
 
+@lru_cache(maxsize=1)
+def _timing() -> CastTiming:
+    return CastTiming.load()
+
+
 def _run(
     kit: ChampionKit,
     level: int,
@@ -204,12 +213,13 @@ def _run(
     objectives: Tuple[str, ...],
     max_time: float,
     record_events: bool,
+    cast_timing: bool = True,
 ) -> _KillSimulator:
     for objective in objectives:
         if objective not in OBJECTIVE_HEALTH_RATIO:
             raise ValueError(f"알 수 없는 평가 기준: {objective} (가능: {', '.join(OBJECTIVE_HEALTH_RATIO)})")
     sim = _KillSimulator(kit, level, stats, target, rune_page, item_build, objectives, record_events)
-    run_dps_rotation(sim, max_time, should_stop=lambda: sim.done)
+    run_dps_rotation(sim, max_time, should_stop=lambda: sim.done, timing=_timing() if cast_timing else None)
     if not sim.done:
         sim._advance(max_time)  # 마지막 행동 뒤에 남은 저장 피해로 목표에 닿는지 확인
     return sim
@@ -246,9 +256,13 @@ def simulate_kill(
     item_build: Optional[ItemBuild] = None,
     objective: str = OBJECTIVE_KILL,
     max_time: float = DEFAULT_MAX_TIME,
+    cast_timing: bool = True,
 ) -> KillResult:
-    """체력 100%인 target을 objective(처치 / 체력 25%)까지 깎는 데 걸리는 시간 (타임라인 포함)."""
-    sim = _run(kit, level, stats, target, rune_page, item_build, (objective,), max_time, record_events=True)
+    """체력 100%인 target을 objective(처치 / 체력 25%)까지 깎는 데 걸리는 시간 (타임라인 포함).
+
+    cast_timing=False면 기존 DPS 콤보처럼 시전 시간·선딜을 0으로 본다 (비교·테스트용).
+    """
+    sim = _run(kit, level, stats, target, rune_page, item_build, (objective,), max_time, True, cast_timing)
     return KillResult(
         objective=objective,
         reached=sim.done,
@@ -289,11 +303,12 @@ def simulate_kill_times(
     item_build: Optional[ItemBuild] = None,
     max_time: float = DEFAULT_MAX_TIME,
     record_events: bool = False,
+    cast_timing: bool = True,
 ) -> KillTimes:
     """처치까지 1회만 시뮬레이션하며 25% 시각도 함께 기록 (빌드 평가용, 기본으로 타임라인 생략)."""
     sim = _run(
         kit, level, stats, target, rune_page, item_build,
-        (OBJECTIVE_HEALTH_25, OBJECTIVE_KILL), max_time, record_events,
+        (OBJECTIVE_HEALTH_25, OBJECTIVE_KILL), max_time, record_events, cast_timing,
     )
     return KillTimes(
         kill_time=sim.reached.get(OBJECTIVE_KILL),

@@ -45,6 +45,7 @@ _ROOT = DATA_DIR.parent
 # 기준 시간에 영향을 주는 파일 (바뀌면 기준 시간을 다시 계산해야 함)
 FINGERPRINT_FILES = (
     "data/items.json", "data/runes.json", "data/champions.json", "data/skills.json", "data/opponent_types.json",
+    "data/lucian_timing.json", "app/services/cast_timing.py",
     "app/models/champion.py", "app/models/item.py", "app/models/opponent.py", "app/models/rune.py",
     "app/models/skill.py", "app/models/_common.py",
     "app/services/build_evaluator.py", "app/services/combo_calculator.py", "app/services/damage_calculator.py",

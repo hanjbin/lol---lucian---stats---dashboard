@@ -70,10 +70,19 @@ def test_kill_time_matches_cumulative_dps_combo_damage_without_health_effects(ki
             expected = event.time
             break
 
-    result = simulate_kill(kit, LEVEL, _stats(), _target(max_health))
+    result = simulate_kill(kit, LEVEL, _stats(), _target(max_health), cast_timing=False)
     assert result.reached
     assert result.time == pytest.approx(expected)
     assert result.remaining_health <= 0
+
+
+def test_cast_timing_delays_damage_and_the_kill(kit):
+    timed = simulate_kill(kit, LEVEL, _stats(), _target(1500.0))
+    instant = simulate_kill(kit, LEVEL, _stats(), _target(1500.0), cast_timing=False)
+    assert timed.time > instant.time
+    # 첫 피해: E 돌진(200/1350초) + 평타 선딜(0.15 / 공속 1.0)
+    assert timed.events[0].time == pytest.approx(200 / 1350 + 0.15)
+    assert all(e.time > 0 for e in timed.events)
 
 
 def test_health_25_is_reached_before_kill(kit):
@@ -152,7 +161,8 @@ def test_ruined_king_shrinks_as_the_target_loses_health(kit):
     procs = [e.damage for e in _events(result, "안개의 검 (몰락한 왕의 검)")]
     assert procs == sorted(procs, reverse=True) and procs[-1] < procs[0]
     # 2연발의 두 번째 탄환은 첫 탄환 피해가 들어간 뒤의 체력으로 계산 -> 같은 시각 두 값 중 뒤가 더 작음
-    first_volley = [e.damage for e in _events(result, "안개의 검 (몰락한 왕의 검)") if e.time == 0.0]
+    first_time = _events(result, "안개의 검 (몰락한 왕의 검)")[0].time
+    first_volley = [e.damage for e in _events(result, "안개의 검 (몰락한 왕의 검)") if e.time == first_time]
     assert len(first_volley) == 2 and first_volley[1] < first_volley[0]
 
 
